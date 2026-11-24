@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 
 namespace dirtoo::app {
 namespace {
@@ -104,7 +105,7 @@ void GraphicsFileView::set_model(FileListModel* model)
     connect(model_, &QAbstractItemModel::modelReset, this, &GraphicsFileView::on_model_reset);
     connect(model_, &QAbstractItemModel::layoutChanged, this, &GraphicsFileView::on_model_reset);
     connect(model_, &QAbstractItemModel::rowsInserted, this, &GraphicsFileView::on_rows_inserted);
-    connect(model_, &QAbstractItemModel::rowsRemoved, this, &GraphicsFileView::on_model_reset);
+    connect(model_, &QAbstractItemModel::rowsRemoved, this, &GraphicsFileView::on_rows_removed);
     connect(model_, &QAbstractItemModel::dataChanged, this, &GraphicsFileView::on_model_data_changed);
   }
   rebuild_items();
@@ -544,6 +545,74 @@ void GraphicsFileView::on_rows_inserted(const QModelIndex& parent, int first, in
   update_visible_window();
 }
 
+
+void GraphicsFileView::on_rows_removed(const QModelIndex& parent, int first, int last)
+{
+  (void)parent;
+  if (model_ == nullptr || first < 0 || last < first) {
+    return;
+  }
+  // Live updates remove single rows (a download's temp file vanishing). A full
+  // rebuild here would drop the user's selection; shift the row-indexed state
+  // instead so the remaining tiles keep their selection and cursor.
+  const int count = last - first + 1;
+  const int rows = model_->rowCount();
+  const auto shift = [first, last, count](int r) {
+    if (r < first) {
+      return r;
+    }
+    return r > last ? r - count : -1;
+  };
+
+  bool selection_lost = false;
+  QSet<int> selected;
+  for (const int r : selected_rows()) {  // folds live tile state into the set
+    const int s = shift(r);
+    if (s < 0) {
+      selection_lost = true;
+    } else {
+      selected.insert(s);
+    }
+  }
+  selected_row_set_ = std::move(selected);
+
+  suppress_selection_signal_ = true;
+  const auto begin = items_.begin() + std::min<std::ptrdiff_t>(first, std::ssize(items_));
+  const auto end = items_.begin() + std::min<std::ptrdiff_t>(last + 1, std::ssize(items_));
+  for (auto it = begin; it != end; ++it) {
+    if (*it != nullptr) {
+      scene_->removeItem(*it);
+      delete *it;
+    }
+  }
+  items_.erase(begin, end);
+  items_.resize(static_cast<std::size_t>(rows), nullptr);
+  // Surviving tiles moved down by `count` indices; keep the window covering them
+  // so update_visible_window() can retire the ones that left it.
+  live_first_ = std::max(0, std::min(live_first_, first));
+  live_last_ = std::min(live_last_, rows);
+  for (int r = live_first_; r < live_last_; ++r) {
+    if (auto* item = items_[static_cast<std::size_t>(r)]) {
+      item->set_row(r);
+      item->setSelected(selected_row_set_.contains(r));
+    }
+  }
+  suppress_selection_signal_ = false;
+
+  if (cursor_row_ >= first) {
+    // Like QAbstractItemView: the cursor moves to the row that took its place.
+    cursor_row_ = cursor_row_ > last ? cursor_row_ - count : std::min(first, rows - 1);
+  }
+  selection_anchor_row_ = shift(selection_anchor_row_);
+  pending_single_select_row_ = shift(pending_single_select_row_);
+  press_row_ = shift(press_row_);
+
+  compute_layout_slots();
+  update_visible_window();
+  if (selection_lost) {
+    emit selection_changed();
+  }
+}
 
 void GraphicsFileView::on_model_data_changed(const QModelIndex& top_left, const QModelIndex& bottom_right,
                                             const QList<int>& roles)
