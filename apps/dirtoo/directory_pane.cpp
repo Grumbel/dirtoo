@@ -130,7 +130,7 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
   connect(model_, &FileListModel::dataChanged, views_.treemap, [this] { views_.treemap->update(); });
 
   connect(&location_chrome_, &LocationChrome::location_activated,
-          this, &DirectoryPane::activate_directory);
+          this, &DirectoryPane::navigate_from_location_bar);
   connect(location_chrome_.edit(), &QLineEdit::textEdited, this, [this] { ++address_request_; });
   connect(&location_chrome_, &LocationChrome::path_entered, this, [this](const QString& text) {
     resolve_location_input([input = text.toStdString()] { return fs::Location::from_human(input); });
@@ -355,7 +355,7 @@ void DirectoryPane::resolve_location_input(std::function<fs::Location()> resolve
              return;
            }
            if (location) {
-             activate_directory(*location);
+             navigate_from_location_bar(*location);
              location_chrome_.show_buttons();
            } else {
              status_->setText(location.error());
@@ -396,6 +396,17 @@ void DirectoryPane::activate(const QModelIndex& index, bool directory_only)
     } else {
       emit file_activated(file, displayed_);
     }
+  }
+}
+
+void DirectoryPane::navigate_from_location_bar(const fs::Location& location)
+{
+  if (layout_ == PaneLayout::Trail) {
+    emit trail_source_changed(location);
+    display(location);
+    focus_view();
+  } else {
+    activate_directory(location);
   }
 }
 

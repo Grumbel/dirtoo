@@ -53,6 +53,15 @@ TEST_CASE("Trail history remembers the source of sibling navigation", "[navigati
   CHECK(history.previous_directory() == parent);
   REQUIRE(history.go_forward());
   CHECK(history.previous_directory() == parent);
+
+  const int current = history.index();
+  history.set_current_trail_source(second);
+  CHECK(history.index() == current);
+  CHECK(history.previous_directory() == second);
+  REQUIRE(history.go_back());
+  CHECK(history.previous_directory() == parent);
+  REQUIRE(history.go_forward());
+  CHECK(history.previous_directory() == second);
 }
 
 TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui][trail]")
@@ -177,6 +186,15 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   CHECK(menu_requests == 3);
   REQUIRE(menu_selection.size() == 1);
   CHECK(menu_selection.front().location() == child);
+  Location trail_source;
+  QObject::connect(&pane, &DirectoryPane::trail_source_changed, &pane,
+                   [&](const Location& source) { trail_source = source; });
+  trail_target = {};
+  emit pane.location_chrome().location_activated(right);
+  CHECK(pane.location() == right);
+  CHECK(trail_source == right);
+  CHECK(trail_target.empty());
+  pane.set_trail_location(left);
   pane.set_view_mode(dirtoo::app::ViewMode::RelativeIcons);
   CHECK(icons->relative_size());
 

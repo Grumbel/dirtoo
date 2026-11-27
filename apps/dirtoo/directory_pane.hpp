@@ -59,10 +59,12 @@ signals:
                               const std::vector<fs::FileInfo>& selection);
   void tag_chip_menu_requested(const QString& tag, const QPoint& global_pos,
                                const QModelIndex& index);
+  void trail_source_changed(const fs::Location& location);
   void trail_directory_activated(const fs::Location& location);
   void file_activated(const fs::FileInfo& file, const fs::Location& directory);
 
 private:
+  void navigate_from_location_bar(const fs::Location& location);
   void navigate(const fs::Location& location);
   void display(const fs::Location& location);
   void start_load();

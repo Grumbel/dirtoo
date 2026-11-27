@@ -280,10 +280,12 @@ void MainWindow::setup_central_ui()
 
   layout->addWidget(view_stack_, 1);
 
+  connect(directory_pane_, &DirectoryPane::trail_source_changed, this,
+          [this](const fs::Location& source) { nav_history_.set_current_trail_source(source); });
   connect(directory_pane_, &DirectoryPane::trail_directory_activated, this,
           [this](const fs::Location& target) {
             if (target != location_) {
-              open_location_impl(target, true, nav_history_.previous_directory());
+              open_location_impl(target, true, directory_pane_->location());
               directory_pane_->focus_view();
             }
           });

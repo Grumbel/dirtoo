@@ -48,6 +48,13 @@ fs::Location NavigationHistory::previous_directory() const
   return {};
 }
 
+void NavigationHistory::set_current_trail_source(const fs::Location& location)
+{
+  if (index_ >= 0) {
+    stack_[index_].trail_source = location.with_filter_and_search({}, {});
+  }
+}
+
 void NavigationHistory::update_current_scroll(int scroll_y)
 {
   if (index_ >= 0 && index_ < static_cast<int>(stack_.size())) {
