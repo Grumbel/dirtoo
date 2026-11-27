@@ -4,6 +4,7 @@
 #include "main_window_common.hpp"
 
 #include "directory_pane.hpp"
+#include "icon_tile_paint.hpp"
 #include "size_format.hpp"
 #include "set_paint.hpp"
 
@@ -37,6 +38,40 @@
 #include <QPushButton>
 
 namespace dirtoo::app {
+namespace {
+
+class TrailSplitterHandle : public QSplitterHandle {
+public:
+  explicit TrailSplitterHandle(QSplitter* splitter)
+      : QSplitterHandle(Qt::Horizontal, splitter)
+  {}
+
+  QPointer<DirectoryPane> pane;
+
+protected:
+  void paintEvent(QPaintEvent* event) override
+  {
+    QSplitterHandle::paintEvent(event);
+    if (pane != nullptr) {
+      if (const auto y = pane->trail_target_y(this)) {
+        QPainter painter(this);
+        paint_trail_arrow(&painter, QPointF(width() / 2.0, *y), 12,
+                          palette().color(QPalette::Highlight),
+                          palette().color(QPalette::HighlightedText));
+      }
+    }
+  }
+};
+
+class TrailSplitter : public QSplitter {
+public:
+  explicit TrailSplitter(QWidget* parent) : QSplitter(Qt::Horizontal, parent) {}
+
+protected:
+  QSplitterHandle* createHandle() override { return new TrailSplitterHandle(this); }
+};
+
+} // namespace
 
 void MainWindow::setup_central_ui()
 {
@@ -66,7 +101,7 @@ void MainWindow::setup_central_ui()
 
   main_splitter_->addWidget(sidebar_host);
 
-  auto* pane_splitter = new QSplitter(Qt::Horizontal, main_splitter_);
+  auto* pane_splitter = new TrailSplitter(main_splitter_);
   pane_splitter->setChildrenCollapsible(false);
   const auto add_indicator = [](QVBoxLayout* column) {
     auto* line = new QWidget(column->parentWidget());
@@ -355,6 +390,14 @@ void MainWindow::setup_central_ui()
   }
 
   pane_splitter->addWidget(right);
+  auto* trail_handle = static_cast<TrailSplitterHandle*>(pane_splitter->handle(1));
+  trail_handle->pane = directory_pane_;
+  connect(directory_pane_, &DirectoryPane::trail_target_geometry_changed,
+          trail_handle, qOverload<>(&QWidget::update));
+  connect(directory_pane_, &DirectoryPane::layout_changed, pane_splitter,
+          [pane_splitter, normal_width = pane_splitter->handleWidth()](PaneLayout mode) {
+            pane_splitter->setHandleWidth(mode == PaneLayout::Trail ? 22 : normal_width);
+          });
   pane_splitter->setSizes({1, 1});
   left->hide();
   main_splitter_->addWidget(pane_splitter);

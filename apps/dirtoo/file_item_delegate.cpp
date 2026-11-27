@@ -133,6 +133,15 @@ void draw_type_badge(QPainter* painter, const QRect& thumb, MediaKind kind)
   painter->restore();
 }
 
+QRect small_icon_rect(const QStyleOptionViewItem& opt)
+{
+  const int icon = opt.decorationSize.isValid()
+                       ? std::max(opt.decorationSize.width(), opt.decorationSize.height())
+                       : 16;
+  const int side = std::min(icon, std::max(12, opt.rect.height() - 4));
+  return QRect(opt.rect.left() + 2, opt.rect.top() + (opt.rect.height() - side) / 2, side, side);
+}
+
 } // namespace
 
 FileItemDelegate::FileItemDelegate(FileListModel* model, QObject* parent)
@@ -239,11 +248,8 @@ void FileItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
                                          : QColor(0x8b, 0x5c, 0xf6));
     }
 
-    const int icon = opt.decorationSize.isValid()
-                         ? std::max(opt.decorationSize.width(), opt.decorationSize.height())
-                         : 16;
-    const int side = std::min(icon, std::max(12, opt.rect.height() - 4));
-    QRect thumb(opt.rect.left() + 2, opt.rect.top() + (opt.rect.height() - side) / 2, side, side);
+    const QRect thumb = small_icon_rect(opt);
+    const int side = thumb.width();
 
     QIcon icon_obj = opt.icon;
     if (icon_obj.isNull() && index.isValid()) {
@@ -290,7 +296,10 @@ void FileItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
     if (index.data(IsTrailTargetRole).toBool()) {
       const auto role = opt.state & QStyle::State_Selected ? QPalette::HighlightedText
                                                            : QPalette::Highlight;
-      paint_trail_target(painter, thumb, opt.palette.color(QPalette::Active, role));
+      const auto contrast = role == QPalette::Highlight ? QPalette::HighlightedText
+                                                        : QPalette::Highlight;
+      paint_trail_target(painter, thumb, opt.palette.color(QPalette::Active, role),
+                         opt.palette.color(QPalette::Active, contrast));
     }
 
     QString text = opt.text;
@@ -478,7 +487,8 @@ void FileItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
   }
 
   if (index.data(IsTrailTargetRole).toBool()) {
-    paint_trail_target(painter, thumb, opt.palette.color(QPalette::Active, QPalette::Highlight));
+    paint_trail_target(painter, thumb, opt.palette.color(QPalette::Active, QPalette::Highlight),
+                       opt.palette.color(QPalette::Active, QPalette::HighlightedText));
   }
 
   paint_tile_status_overlays(painter, thumb, index,
@@ -536,9 +546,8 @@ QRect FileItemDelegate::thumb_rect_for(const QStyleOptionViewItem& option,
       opt.rect.setTop(opt.rect.top() + option.fontMetrics.height() + 6);
     }
   }
-  // Detail / list: small square at left — chips are not interactive there.
   if (model_ == nullptr || !model_->icon_style_active()) {
-    return {};
+    return small_icon_rect(opt);
   }
   const int text_rows = model_->icon_text_rows();
   const int caption_budget = text_rows > 0 ? (4 + text_rows * 16) : 0;
@@ -572,7 +581,7 @@ bool FileItemDelegate::editorEvent(QEvent* event, QAbstractItemModel* model,
         }
       }
       const QRect thumb = thumb_rect_for(option, index);
-      if (!thumb.isEmpty()) {
+      if (model_->icon_style_active() && !thumb.isEmpty()) {
         if (const auto* fi = model_->file_at(index.row());
             fi != nullptr && !fi->is_directory()) {
           const QString tag = tag_chip_at(thumb, fi->path(), me->pos());

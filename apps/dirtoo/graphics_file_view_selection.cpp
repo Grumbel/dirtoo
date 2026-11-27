@@ -89,6 +89,16 @@ void GraphicsFileView::notify_tag_chip_clicked(const QString& tag_name)
   }
 }
 
+QRect GraphicsFileView::icon_rect(int row) const
+{
+  if (row < 0 || row >= std::ssize(items_) || items_[row] == nullptr) {
+    return {};
+  }
+  const auto* item = items_[row];
+  const QRect thumb = tile_thumb_rect(item->tile_size(), model_->icon_text_rows());
+  return mapFromScene(item->mapRectToScene(thumb)).boundingRect();
+}
+
 QString GraphicsFileView::tag_chip_at_view_pos(const QPoint& view_pos) const
 {
   auto* gfi = qgraphicsitem_cast<GraphicsFileItem*>(itemAt(view_pos));

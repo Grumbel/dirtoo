@@ -81,6 +81,7 @@ public:
   /// Notify views that every column of visible @p row changed (entry replaced in place).
   void notify_row_updated(int row);
   void set_trail_target(const QString& path);
+  [[nodiscard]] QModelIndex trail_target_index() const;
   /// Erase @p location from the collection in place (no reorder), with the
   /// matching row-removal signals. Returns false if it was not listed.
   bool remove_entry(const fs::Location& location);

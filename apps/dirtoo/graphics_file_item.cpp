@@ -336,7 +336,8 @@ void GraphicsFileItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* 
   }
 
   if (idx.data(IsTrailTargetRole).toBool()) {
-    paint_trail_target(painter, thumb, pal.color(QPalette::Active, QPalette::Highlight));
+    paint_trail_target(painter, thumb, pal.color(QPalette::Active, QPalette::Highlight),
+                       pal.color(QPalette::Active, QPalette::HighlightedText));
   }
 
   paint_tile_status_overlays(painter, thumb, idx,

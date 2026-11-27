@@ -99,6 +99,7 @@ public:
   /// materialized. Used for thumbnail requests so resize/scroll match layout.
   [[nodiscard]] std::vector<int> viewport_model_rows(qreal margin_px = -1.0) const;
 
+  [[nodiscard]] QRect icon_rect(int row) const;
   [[nodiscard]] QModelIndex index_at(const QPoint& view_pos) const;
   [[nodiscard]] std::vector<int> selected_rows() const;
   void clear_selection();

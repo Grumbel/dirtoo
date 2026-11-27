@@ -16,6 +16,7 @@
 #include <QWidget>
 
 #include <functional>
+#include <optional>
 
 class QLabel;
 
@@ -37,6 +38,7 @@ public:
                   const fs::Location& previous);
   [[nodiscard]] PaneLayout layout_mode() const noexcept { return layout_; }
   void set_trail_location(const fs::Location& current, const fs::Location& previous);
+  [[nodiscard]] std::optional<int> trail_target_y(const QWidget* relative_to) const;
   void set_show_hidden(bool show);
   void refresh();
   void focus_view();
@@ -60,6 +62,7 @@ public:
 signals:
   void layout_changed(PaneLayout layout);
   void directory_changed();
+  void trail_target_geometry_changed();
   void filter_help_requested();
   void context_menu_requested(const QPoint& global_pos, const fs::Location& location,
                               const std::vector<fs::FileInfo>& selection);
@@ -68,6 +71,9 @@ signals:
   void trail_source_changed(const fs::Location& location);
   void trail_directory_activated(const fs::Location& location);
   void file_activated(const fs::FileInfo& file, const fs::Location& directory);
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
   void navigate_from_location_bar(const fs::Location& location);

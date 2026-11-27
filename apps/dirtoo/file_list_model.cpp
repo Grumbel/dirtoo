@@ -148,6 +148,11 @@ void FileListModel::set_trail_target(const QString& path)
   }
 }
 
+QModelIndex FileListModel::trail_target_index() const
+{
+  return trail_target_.isEmpty() ? QModelIndex{} : index(row_for_path(trail_target_), 0);
+}
+
 int FileListModel::row_for_path(const QString& path) const
 {
   if (collection_ == nullptr) {

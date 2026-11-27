@@ -28,6 +28,9 @@ public:
   bool editorEvent(QEvent* event, QAbstractItemModel* model, const QStyleOptionViewItem& option,
                    const QModelIndex& index) override;
 
+  [[nodiscard]] QRect thumb_rect_for(const QStyleOptionViewItem& option,
+                                     const QModelIndex& index) const;
+
 signals:
   void tag_chip_clicked(const QString& tag_name);
   /// Right-click on a tag chip (global_pos for popup; index is the file tile).
@@ -36,8 +39,6 @@ signals:
   void group_header_clicked(const QString& label);
 
 private:
-  [[nodiscard]] QRect thumb_rect_for(const QStyleOptionViewItem& option,
-                                     const QModelIndex& index) const;
   FileListModel* model_ = nullptr;
 };
 

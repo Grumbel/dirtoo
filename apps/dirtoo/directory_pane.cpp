@@ -18,7 +18,9 @@
 #include "thumbnail_coordinator.hpp"
 #include "treemap_view.hpp"
 
+#include <QEvent>
 #include <QHeaderView>
+#include <QStyleOptionViewItem>
 #include <QImage>
 #include <QPixmap>
 #include <QScrollBar>
@@ -151,11 +153,14 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
                      static_cast<QAbstractScrollArea*>(views_.icons)}) {
     view->setAcceptDrops(false);
     view->viewport()->setAcceptDrops(false);
+    view->viewport()->installEventFilter(this);
     connect(view->verticalScrollBar(), &QScrollBar::valueChanged, thumbnail_timer_,
             [this] { thumbnail_timer_->start(); });
     connect(view->horizontalScrollBar(), &QScrollBar::valueChanged, thumbnail_timer_,
             [this] { thumbnail_timer_->start(); });
   }
+  connect(views_.stack, &QStackedWidget::currentChanged,
+          this, &DirectoryPane::trail_target_geometry_changed);
   connect(views_.icons, &GraphicsFileView::visible_window_changed, thumbnail_timer_,
           [this] { thumbnail_timer_->start(); });
   connect(model_, &FileListModel::dataChanged, views_.treemap, [this] { views_.treemap->update(); });
@@ -274,6 +279,42 @@ void DirectoryPane::set_trail_location(const fs::Location& current,
     target = QString::fromStdString(current.with_filter_and_search({}, {}).as_url());
   }
   model_->set_trail_target(target);
+  emit trail_target_geometry_changed();
+}
+
+bool DirectoryPane::eventFilter(QObject* watched, QEvent* event)
+{
+  if (layout_ == PaneLayout::Trail && event->type() == QEvent::Paint) {
+    emit trail_target_geometry_changed();
+  }
+  return QWidget::eventFilter(watched, event);
+}
+
+std::optional<int> DirectoryPane::trail_target_y(const QWidget* relative_to) const
+{
+  const auto target = model_->trail_target_index();
+  if (layout_ != PaneLayout::Trail || !target.isValid()) {
+    return std::nullopt;
+  }
+
+  auto* view = qobject_cast<QAbstractScrollArea*>(views_.stack->currentWidget());
+  QRect icon;
+  if (view == views_.icons) {
+    icon = views_.icons->icon_rect(target.row());
+  } else if (auto* items = qobject_cast<QAbstractItemView*>(view)) {
+    QStyleOptionViewItem option;
+    option.initFrom(items);
+    option.rect = items->visualRect(target);
+    if (!option.rect.isEmpty()) {
+      option.decorationSize = items->iconSize();
+      const auto* delegate = static_cast<FileItemDelegate*>(items->itemDelegate());
+      icon = delegate->thumb_rect_for(option, target);
+    }
+  }
+  if (icon.isEmpty() || !view->viewport()->rect().contains(icon.center())) {
+    return std::nullopt;
+  }
+  return relative_to->mapFromGlobal(view->viewport()->mapToGlobal(icon.center())).y();
 }
 
 void DirectoryPane::set_show_hidden(bool show)

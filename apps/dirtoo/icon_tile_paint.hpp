@@ -59,13 +59,34 @@ inline void paint_tile_badge(QPainter* painter, const QRect& thumb, const QStrin
   painter->restore();
 }
 
-inline void paint_trail_target(QPainter* painter, const QRect& icon, const QColor& color)
+inline void paint_trail_arrow(QPainter* painter, const QPointF& center, qreal size,
+                              const QColor& fill, const QColor& outline)
+{
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing);
+  painter->setPen(QPen(outline, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+  painter->setBrush(fill);
+  const qreal half = size / 2;
+  const QPointF points[] = {
+      center + QPointF(-half, -half),
+      center + QPointF(half, 0),
+      center + QPointF(-half, half),
+  };
+  painter->drawPolygon(points, 3);
+  painter->restore();
+}
+
+inline void paint_trail_target(QPainter* painter, const QRect& icon,
+                               const QColor& color, const QColor& contrast)
 {
   painter->save();
   painter->setPen(QPen(color, 2));
   painter->setBrush(Qt::NoBrush);
   painter->drawRoundedRect(QRectF(icon).adjusted(1, 1, -1, -1), 3, 3);
   painter->restore();
+  const qreal size = std::min(22.0, icon.height() * 0.55);
+  paint_trail_arrow(painter, QPointF(icon.right() - size / 2 - 1, QRectF(icon).center().y()),
+                    size, color, contrast);
 }
 
 /// Unread-style cue for files not yet opened (when the preference is enabled).
