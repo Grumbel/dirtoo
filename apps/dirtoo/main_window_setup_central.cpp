@@ -27,6 +27,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QMenuBar>
+#include <QPointer>
 #include <QScrollBar>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -67,8 +68,22 @@ void MainWindow::setup_central_ui()
 
   auto* pane_splitter = new QSplitter(Qt::Horizontal, main_splitter_);
   pane_splitter->setChildrenCollapsible(false);
-  directory_pane_ = new DirectoryPane(pane_splitter);
-  pane_splitter->addWidget(directory_pane_);
+  const auto add_indicator = [](QVBoxLayout* column) {
+    auto* line = new QWidget(column->parentWidget());
+    line->setFixedHeight(3);
+    line->setBackgroundRole(QPalette::Highlight);
+    column->addWidget(line);
+    return line;
+  };
+
+  auto* left = new QWidget(pane_splitter);
+  auto* left_layout = new QVBoxLayout(left);
+  left_layout->setContentsMargins(0, 0, 0, 0);
+  left_layout->setSpacing(0);
+  auto* left_indicator = add_indicator(left_layout);
+  directory_pane_ = new DirectoryPane(left);
+  left_layout->addWidget(directory_pane_, 1);
+  pane_splitter->addWidget(left);
 
   // Right: existing chrome + file views.
   auto* right = new QWidget(pane_splitter);
@@ -77,6 +92,37 @@ void MainWindow::setup_central_ui()
   // (dirtoo-py form margins are 0).
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(0);
+  auto* right_indicator = add_indicator(layout);
+  right_indicator->hide();
+
+  const auto mark_left = [left_line = QPointer(left_indicator), right_indicator](bool active) {
+    if (left_line) {
+      left_line->setAutoFillBackground(active);
+      right_indicator->setAutoFillBackground(!active);
+    }
+  };
+  const auto focus_in = [](QWidget* pane, QWidget* focus) {
+    return focus && (focus == pane || pane->isAncestorOf(focus));
+  };
+
+  connect(directory_pane_, &DirectoryPane::layout_changed, right_indicator,
+          [left, right_indicator, focus_in, mark_left](PaneLayout mode) {
+            left->setVisible(mode != PaneLayout::Single);
+            right_indicator->setVisible(mode != PaneLayout::Single);
+            mark_left(mode == PaneLayout::Tiled && focus_in(left, QApplication::focusWidget()));
+          });
+  connect(qApp, &QApplication::focusChanged, right_indicator,
+          [left = QPointer(left), right = QPointer(right),
+           pane = QPointer(directory_pane_), focus_in, mark_left](QWidget*, QWidget* focus) {
+            if (!left || !right || !pane || pane->layout_mode() != PaneLayout::Tiled) {
+              return;
+            }
+            if (focus_in(left, focus)) {
+              mark_left(true);
+            } else if (focus_in(right, focus)) {
+              mark_left(false);
+            }
+          });
 
   {
   location_stack_host_ = location_chrome_.create_bar(central);
@@ -279,7 +325,7 @@ void MainWindow::setup_central_ui()
 
   pane_splitter->addWidget(right);
   pane_splitter->setSizes({1, 1});
-  directory_pane_->hide();
+  left->hide();
   main_splitter_->addWidget(pane_splitter);
   main_splitter_->setStretchFactor(0, 0);
   main_splitter_->setStretchFactor(1, 1);

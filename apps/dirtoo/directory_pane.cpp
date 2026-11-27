@@ -220,6 +220,7 @@ void DirectoryPane::set_layout(PaneLayout layout, const fs::Location& current,
     display(previous);
     break;
   }
+  emit layout_changed(layout);
 }
 
 void DirectoryPane::set_trail_location(const fs::Location& previous)

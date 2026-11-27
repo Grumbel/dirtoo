@@ -32,6 +32,7 @@ public:
   ~DirectoryPane() override;
   void set_layout(PaneLayout layout, const fs::Location& current,
                   const fs::Location& previous);
+  [[nodiscard]] PaneLayout layout_mode() const noexcept { return layout_; }
   void set_trail_location(const fs::Location& previous);
   void set_show_hidden(bool show);
   void refresh();
@@ -40,6 +41,7 @@ public:
                          const FileListModel& model);
 
 signals:
+  void layout_changed(PaneLayout layout);
   void trail_directory_activated(const fs::Location& location);
   void file_activated(const fs::FileInfo& file, const fs::Location& directory);
 
