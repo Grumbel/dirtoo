@@ -59,6 +59,15 @@ inline void paint_tile_badge(QPainter* painter, const QRect& thumb, const QStrin
   painter->restore();
 }
 
+inline void paint_trail_target(QPainter* painter, const QRect& icon, const QColor& color)
+{
+  painter->save();
+  painter->setPen(QPen(color, 2));
+  painter->setBrush(Qt::NoBrush);
+  painter->drawRoundedRect(QRectF(icon).adjusted(1, 1, -1, -1), 3, 3);
+  painter->restore();
+}
+
 /// Unread-style cue for files not yet opened (when the preference is enabled).
 inline void paint_unopened_indicator(QPainter* painter, const QRectF& br, const QColor& base)
 {

@@ -287,6 +287,12 @@ void FileItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
       }
     }
 
+    if (index.data(IsTrailTargetRole).toBool()) {
+      const auto role = opt.state & QStyle::State_Selected ? QPalette::HighlightedText
+                                                           : QPalette::Highlight;
+      paint_trail_target(painter, thumb, opt.palette.color(QPalette::Active, role));
+    }
+
     QString text = opt.text;
     if (text.isEmpty() && index.isValid()) {
       text = index.data(Qt::DisplayRole).toString();
@@ -469,6 +475,10 @@ void FileItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
   // Type sticker after text badges; before status overlays so loading/new stay on top.
   if (fi != nullptr && !fi->is_directory()) {
     draw_type_badge(painter, thumb, kind);
+  }
+
+  if (index.data(IsTrailTargetRole).toBool()) {
+    paint_trail_target(painter, thumb, opt.palette.color(QPalette::Active, QPalette::Highlight));
   }
 
   paint_tile_status_overlays(painter, thumb, index,

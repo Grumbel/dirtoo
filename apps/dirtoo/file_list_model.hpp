@@ -57,6 +57,7 @@ enum FileListRole {
   LaunchFlashRole = Qt::UserRole + 12,
   /// True when the path is marked opened (OpenedFilesStore).
   IsOpenedRole = Qt::UserRole + 13,
+  IsTrailTargetRole = Qt::UserRole + 14,
 };
 
 enum class ThumbnailStatus {
@@ -79,6 +80,7 @@ public:
   void notify_rows_appended(int count);
   /// Notify views that every column of visible @p row changed (entry replaced in place).
   void notify_row_updated(int row);
+  void set_trail_target(const QString& path);
   /// Erase @p location from the collection in place (no reorder), with the
   /// matching row-removal signals. Returns false if it was not listed.
   bool remove_entry(const fs::Location& location);
@@ -197,6 +199,7 @@ private:
   QHash<QString, QString> thumbnail_errors_;
   /// msecs since epoch when path entered Pending (for stale re-queue).
   QHash<QString, qint64> thumbnail_pending_since_;
+  QString trail_target_;
   QSet<QString> new_paths_;
   QSet<QString> launch_flash_paths_;
   /// Bumped by clear_launch_flash / new flash so nested QTimers become no-ops.

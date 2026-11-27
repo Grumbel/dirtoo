@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <QTimer>
@@ -30,7 +31,6 @@
 #include <QThreadPool>
 #include <QUrl>
 
-#include <algorithm>
 namespace dirtoo::app {
 
 namespace {
@@ -129,6 +129,23 @@ FileListModel::FileListModel(QObject* parent)
   connect(this, &QAbstractItemModel::rowsInserted, this, invalidate);
   connect(this, &QAbstractItemModel::rowsRemoved, this, invalidate);
   connect(this, &QAbstractItemModel::rowsMoved, this, invalidate);
+}
+
+void FileListModel::set_trail_target(const QString& path)
+{
+  if (path == trail_target_) {
+    return;
+  }
+
+  const auto previous = std::exchange(trail_target_, path);
+  for (const auto& target : {previous, path}) {
+    if (!target.isEmpty()) {
+      const auto item = index(row_for_path(target), 0);
+      if (item.isValid()) {
+        emit dataChanged(item, item, {IsTrailTargetRole});
+      }
+    }
+  }
 }
 
 int FileListModel::row_for_path(const QString& path) const
@@ -581,6 +598,11 @@ QVariant FileListModel::data(const QModelIndex& index, int role) const
 
   if (role == LaunchFlashRole) {
     return is_launch_flash(QString::fromStdString(fi->path().string()));
+  }
+
+  if (role == IsTrailTargetRole) {
+    return !trail_target_.isEmpty() &&
+           QString::fromStdString(fi->path().string()) == trail_target_;
   }
 
   if (role == IsOpenedRole) {

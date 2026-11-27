@@ -143,6 +143,12 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   CHECK(detail->isColumnHidden(1));
   QApplication::processEvents();
   const auto row = detail->model()->index(0, 0);
+  CHECK_FALSE(row.data(dirtoo::app::IsTrailTargetRole).toBool());
+  pane.set_trail_location(child.with_filter("*.png"), left);
+  CHECK(row.data(dirtoo::app::IsTrailTargetRole).toBool());
+  CHECK_FALSE(detail->selectionModel()->isSelected(row));
+  pane.set_trail_location(right, left);
+  CHECK_FALSE(row.data(dirtoo::app::IsTrailTargetRole).toBool());
   emit detail->customContextMenuRequested(detail->visualRect(row).center());
   REQUIRE(menu_requests == 1);
   REQUIRE(menu_selection.size() == 1);
@@ -194,7 +200,10 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   CHECK(pane.location() == right);
   CHECK(trail_source == right);
   CHECK(trail_target.empty());
-  pane.set_trail_location(left);
+  pane.set_trail_location(child, left);
+  pane.set_view_mode(dirtoo::app::ViewMode::List);
+  wait_for_row(QStringLiteral("child"));
+  CHECK(list->model()->index(0, 0).data(dirtoo::app::IsTrailTargetRole).toBool());
   pane.set_view_mode(dirtoo::app::ViewMode::RelativeIcons);
   CHECK(icons->relative_size());
 
@@ -211,4 +220,6 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   emit pane.location_chrome().location_activated(left);
   CHECK(pane.location() == left);
   CHECK(pane.history().can_go_back());
+  wait_for_row(QStringLiteral("child"));
+  CHECK_FALSE(list->model()->index(0, 0).data(dirtoo::app::IsTrailTargetRole).toBool());
 }

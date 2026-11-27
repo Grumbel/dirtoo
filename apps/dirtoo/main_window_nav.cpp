@@ -313,7 +313,7 @@ void MainWindow::on_forward_history_menu(const QPoint& pos)
 void MainWindow::update_history_actions()
 {
   if (directory_pane_ != nullptr) {
-    directory_pane_->set_trail_location(nav_history_.previous_directory());
+    directory_pane_->set_trail_location(location_, nav_history_.previous_directory());
   }
   const auto& history = tiled_left_active() ? directory_pane_->history() : nav_history_;
   if (back_act_) {

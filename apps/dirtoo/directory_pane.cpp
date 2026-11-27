@@ -206,6 +206,9 @@ void DirectoryPane::set_layout(PaneLayout layout, const fs::Location& current,
 {
   ++address_request_;
   layout_ = layout;
+  if (layout != PaneLayout::Trail) {
+    model_->set_trail_target({});
+  }
   setVisible(layout != PaneLayout::Single);
   switch (layout) {
   case PaneLayout::Single:
@@ -219,17 +222,27 @@ void DirectoryPane::set_layout(PaneLayout layout, const fs::Location& current,
     }
     break;
   case PaneLayout::Trail:
-    display(previous);
+    set_trail_location(current, previous);
     break;
   }
   emit layout_changed(layout);
 }
 
-void DirectoryPane::set_trail_location(const fs::Location& previous)
+void DirectoryPane::set_trail_location(const fs::Location& current,
+                                       const fs::Location& previous)
 {
-  if (layout_ == PaneLayout::Trail) {
-    display(previous);
+  if (layout_ != PaneLayout::Trail) {
+    return;
   }
+
+  display(previous);
+  QString target;
+  if (current.is_file() || (current.is_archive() && current.entry_path().empty())) {
+    target = QString::fromStdString(current.as_path().string());
+  } else if (current.is_archive()) {
+    target = QString::fromStdString(current.with_filter_and_search({}, {}).as_url());
+  }
+  model_->set_trail_target(target);
 }
 
 void DirectoryPane::set_show_hidden(bool show)

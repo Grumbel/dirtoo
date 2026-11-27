@@ -34,7 +34,7 @@ public:
   void set_layout(PaneLayout layout, const fs::Location& current,
                   const fs::Location& previous);
   [[nodiscard]] PaneLayout layout_mode() const noexcept { return layout_; }
-  void set_trail_location(const fs::Location& previous);
+  void set_trail_location(const fs::Location& current, const fs::Location& previous);
   void set_show_hidden(bool show);
   void refresh();
   void focus_view();
