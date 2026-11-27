@@ -15,6 +15,8 @@ struct NavigationEntry {
   fs::Location location;
   /// Vertical scrollbar value when we last left this entry (0 = top).
   int scroll_y = 0;
+  /// Left directory when this entry was chosen from an existing trail.
+  fs::Location trail_source;
 };
 
 /// Back/forward stack + unique location list for the History menu.
@@ -23,7 +25,9 @@ class NavigationHistory {
 public:
   /// Record a navigation. Stores \p leaving_scroll_y on the current entry
   /// before branching/trimming, then pushes \p location (scroll starts at 0).
-  void push(const fs::Location& location, bool record, int leaving_scroll_y = 0);
+  void push(const fs::Location& location, bool record, int leaving_scroll_y = 0,
+            fs::Location trail_source = {});
+  [[nodiscard]] fs::Location previous_directory() const;
 
   /// Update scroll snapshot for the current stack entry (call before go_back/
   /// go_forward so the page we leave remembers its offset).

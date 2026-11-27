@@ -1,9 +1,10 @@
-#include "treemap_view.hpp"
-#include "size_format.hpp"
 // SPDX-FileCopyrightText: 2026 Ingo Ruhnke <grumbel@gmail.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "main_window_common.hpp"
+
+#include "directory_pane.hpp"
+#include "size_format.hpp"
 #include "set_paint.hpp"
 
 #include "badge_icons.hpp"
@@ -63,8 +64,13 @@ void MainWindow::setup_central_ui()
 
   main_splitter_->addWidget(sidebar_host);
 
-  // Right: existing chrome + file views
-  auto* right = new QWidget(main_splitter_);
+  auto* pane_splitter = new QSplitter(Qt::Horizontal, main_splitter_);
+  pane_splitter->setChildrenCollapsible(false);
+  directory_pane_ = new DirectoryPane(pane_splitter);
+  pane_splitter->addWidget(directory_pane_);
+
+  // Right: existing chrome + file views.
+  auto* right = new QWidget(pane_splitter);
   auto* layout = new QVBoxLayout(right);
   // Flush to window edges so the view scrollbar sits on the window border
   // (dirtoo-py form margins are 0).
@@ -271,6 +277,16 @@ void MainWindow::setup_central_ui()
 
   layout->addWidget(view_stack_, 1);
 
+  connect(directory_pane_, &DirectoryPane::trail_directory_activated, this,
+          [this](const fs::Location& target) {
+            if (target != location_) {
+              open_location_impl(target, true, nav_history_.previous_directory());
+              directory_pane_->restore_list_focus();
+            }
+          });
+  connect(directory_pane_, &DirectoryPane::file_activated, this, &MainWindow::activate_file);
+  connect(show_hidden_act_, &QAction::toggled, directory_pane_, &DirectoryPane::set_show_hidden);
+
   quick_filter_bar_ = new QuickFilterBar(central);
   connect(quick_filter_bar_, &QuickFilterBar::filter_requested, this, [this](const QString& expr) {
     filter_search_.set_filter_visible(true);
@@ -310,7 +326,10 @@ void MainWindow::setup_central_ui()
   layout->addWidget(filter_row);
   }
 
-  main_splitter_->addWidget(right);
+  pane_splitter->addWidget(right);
+  pane_splitter->setSizes({1, 1});
+  directory_pane_->hide();
+  main_splitter_->addWidget(pane_splitter);
   main_splitter_->setStretchFactor(0, 0);
   main_splitter_->setStretchFactor(1, 1);
   main_splitter_->setSizes({220, 800});

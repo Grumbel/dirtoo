@@ -48,7 +48,7 @@ Out of scope: archive write, remote VFS.
   `SearchController`, `TransferController`, `ThumbnailCoordinator`,
   `PathCompletionService`, `ListPipelineWorkers`, `SidebarController` +
   `SidebarPlaces`, `DevicesController`, `LocationChrome`, `FilterSearchChrome`,
-  `TagController` + `TagJob`, `QuickFilterBar`, `LiveUpdateQueue`. Put new
+  `TagController` + `TagJob`, `QuickFilterBar`, `LiveUpdateQueue`, `DirectoryPane`. Put new
   orchestration in one of those (or a new small type) instead of growing
   `MainWindow`.
 - **MainWindow is multi-TU.** Every `main_window_*.cpp` includes

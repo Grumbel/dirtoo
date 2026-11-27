@@ -7,7 +7,8 @@
 
 namespace dirtoo::app {
 
-void NavigationHistory::push(const fs::Location& location, bool record, int leaving_scroll_y)
+void NavigationHistory::push(const fs::Location& location, bool record, int leaving_scroll_y,
+                             fs::Location trail_source)
 {
   if (!record) {
     return;
@@ -19,13 +20,32 @@ void NavigationHistory::push(const fs::Location& location, bool record, int leav
     stack_.erase(stack_.begin() + index_ + 1, stack_.end());
   }
   if (stack_.empty() || stack_.back().location.as_url() != location.as_url()) {
-    stack_.push_back(NavigationEntry{location, 0});
+    stack_.push_back(NavigationEntry{location, 0, std::move(trail_source)});
     index_ = static_cast<int>(stack_.size()) - 1;
   } else {
     index_ = static_cast<int>(stack_.size()) - 1;
     // Re-visiting the same URL as the tip: keep existing scroll snapshot.
   }
   remember_unique(location);
+}
+
+fs::Location NavigationHistory::previous_directory() const
+{
+  if (index_ < 0) {
+    return {};
+  }
+  const auto current = stack_[index_].location.with_filter_and_search({}, {});
+  for (int i = index_; i >= 0; --i) {
+    const auto& entry = stack_[i];
+    const auto directory = entry.location.with_filter_and_search({}, {});
+    if (directory != current) {
+      return directory;
+    }
+    if (!entry.trail_source.empty()) {
+      return entry.trail_source;
+    }
+  }
+  return {};
 }
 
 void NavigationHistory::update_current_scroll(int scroll_y)

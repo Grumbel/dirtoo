@@ -25,9 +25,6 @@ it permanently once you’re comfortable.
 - Working with archives without unpacking everything first
 - Preferring keyboard shortcuts and a filter bar over endless scrolling
 
-If you mainly need a simple “two panes and a tree,” a more conventional file
-manager may be a better fit. dirtoo leans toward media and filtering.
-
 ---
 
 ## Highlights
@@ -72,6 +69,14 @@ freezes the listing entirely until resumed.
 
 **Archives** (zip, tar, 7z, rar, and similar) open **read-only** for browsing;
 members can be extracted on demand for thumbnails and tagging.
+
+**Tiled View** opens a second directory browser on the left with its own
+address, Back, Forward, and Up controls. **Trail View** shows the previous
+directory on the left. Click one of its folders to open it on the right and
+keep the left listing available for choosing siblings. Open a folder on the
+right to advance the trail. Switch layouts from the **View** menu. File
+management actions apply to the main view on the right. Press **F5** to
+refresh both panes.
 
 **Places, bookmarks, and devices** sit in the sidebar. Bookmarks are grouped
 under their own heading. Toggle the current location from the location bar

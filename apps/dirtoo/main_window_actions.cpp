@@ -43,12 +43,16 @@ void MainWindow::on_item_activated(const QModelIndex& index)
   if (fi_ptr == nullptr) {
     return;
   }
-  const fs::FileInfo fi = *fi_ptr;
+  const auto file = *fi_ptr;
+  activate_file(file, location_);
+}
 
+void MainWindow::activate_file(const fs::FileInfo& fi, const fs::Location& directory)
+{
   // Symlinks: FileInfo uses symlink_status, so a link to a directory is not
   // is_directory(). Use the target type captured at listing time (worker
   // thread); if it changed since, open_location / the launcher reports it.
-  if (fi.is_symlink() && !location_.is_archive()) {
+  if (fi.is_symlink() && !directory.is_archive()) {
     if (fi.is_broken_symlink()) {
       const QString msg =
           QStringLiteral("Broken symlink: %1").arg(QString::fromStdString(fi.basename()));
@@ -83,18 +87,18 @@ void MainWindow::on_item_activated(const QModelIndex& index)
 
   if (fi.is_directory()) {
     // join() leaves any ?filter= / ?search= tip (path segments only).
-    if (location_.is_archive() || location_.is_file()) {
-      open_location(location_.join(fi.basename()));
+    if (directory.is_archive() || directory.is_file()) {
+      open_location(directory.join(fi.basename()));
     } else {
       open_location(fi.location());
     }
-  } else if (location_.is_archive()) {
+  } else if (directory.is_archive()) {
     // Extract single member then open with the default application.
     // Cache under XDG cache (dirtoo-open); pruned by age/size at startup.
-    const auto member = location_.entry_path().empty()
+    const auto member = directory.entry_path().empty()
                             ? std::filesystem::path{fi.basename()}
-                            : location_.entry_path() / fi.basename();
-    const auto archive_file = location_.as_path();
+                            : directory.entry_path() / fi.basename();
+    const auto archive_file = directory.as_path();
     const auto cache_root = archive_member_cache_root("dirtoo-open");
     const auto dest = archive_member_dest_dir(cache_root, archive_file);
     const QString name = QString::fromStdString(fi.basename());

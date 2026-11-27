@@ -29,6 +29,7 @@ add_executable(dirtoo-tests
   test_tag_store.cpp
   test_file_set_store.cpp
   test_directory_load_worker.cpp
+  test_directory_pane.cpp
   test_fs_tree.cpp
   test_live_selection.cpp
   test_live_updates.cpp

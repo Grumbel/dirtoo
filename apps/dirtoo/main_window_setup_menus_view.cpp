@@ -3,6 +3,7 @@
 
 #include "main_window_common.hpp"
 
+#include "directory_pane.hpp"
 #include "badge_icons.hpp"
 #include "location_icons.hpp"
 #include "location_url.hpp"
@@ -35,6 +36,18 @@ namespace dirtoo::app {
 void MainWindow::setup_view_menu()
 {
   auto* view_menu = menuBar()->addMenu(QStringLiteral("&View"));
+  auto* layouts = new QActionGroup(view_menu);
+  const auto add_layout = [&](const QString& label, PaneLayout layout) {
+    auto* action = view_menu->addAction(label);
+    action->setCheckable(true);
+    action->setChecked(layout == PaneLayout::Single);
+    layouts->addAction(action);
+    connect(action, &QAction::triggered, this, [this, layout] { set_pane_layout(layout); });
+  };
+  add_layout(tr("Single View"), PaneLayout::Single);
+  add_layout(tr("Tiled View"), PaneLayout::Tiled);
+  add_layout(tr("Trail View"), PaneLayout::Trail);
+  view_menu->addSeparator();
   view_menu->addAction(icons_act_);
   view_menu->addAction(relative_icons_act_);
   view_menu->addAction(treemap_act_);

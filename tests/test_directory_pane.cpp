@@ -1,0 +1,106 @@
+// SPDX-FileCopyrightText: 2026 Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "directory_pane.hpp"
+#include "navigation_history.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <QApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QLineEdit>
+#include <QListView>
+#include <QTemporaryDir>
+#include <QThread>
+
+using dirtoo::app::DirectoryPane;
+using dirtoo::app::NavigationHistory;
+using dirtoo::app::PaneLayout;
+using dirtoo::fs::Location;
+
+TEST_CASE("Trail history remembers the source of sibling navigation", "[navigation][trail]")
+{
+  const auto parent = Location::from_path_unchecked("/parent");
+  const auto first = Location::from_path_unchecked("/parent/first");
+  const auto second = Location::from_path_unchecked("/parent/second");
+  const auto leaf = Location::from_path_unchecked("/parent/second/leaf");
+  NavigationHistory history;
+
+  history.push(parent, true);
+  CHECK(history.previous_directory().empty());
+  history.push(first, true);
+  CHECK(history.previous_directory() == parent);
+  history.push(second, true, 0, history.previous_directory());
+  CHECK(history.previous_directory() == parent);
+  history.push(second.with_filter("*.png"), true);
+  CHECK(history.previous_directory() == parent);
+  history.push(leaf, true);
+  CHECK(history.previous_directory() == second);
+
+  REQUIRE(history.go_back());
+  CHECK(history.previous_directory() == parent);
+  REQUIRE(history.go_back());
+  REQUIRE(history.go_back());
+  CHECK(history.previous_directory() == parent);
+  REQUIRE(history.go_forward());
+  CHECK(history.previous_directory() == parent);
+}
+
+TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui][trail]")
+{
+  int argc = 1;
+  char program[] = "tests";
+  char* argv[] = {program, nullptr};
+  QApplication app(argc, argv);
+  QTemporaryDir temp;
+  REQUIRE(temp.isValid());
+  QDir root(temp.path());
+  REQUIRE(root.mkpath(QStringLiteral("left/child")));
+  REQUIRE(root.mkpath(QStringLiteral("right/other")));
+
+  const auto left = Location::from_path(root.filePath(QStringLiteral("left")).toStdString());
+  const auto child = left.join("child");
+  const auto right = Location::from_path(root.filePath(QStringLiteral("right")).toStdString());
+  DirectoryPane pane(nullptr);
+  auto* list = pane.findChild<QListView*>();
+  auto* address = pane.findChild<QLineEdit*>();
+  REQUIRE(list);
+  REQUIRE(address);
+
+  const auto wait_for_row = [&](const QString& name) {
+    QElapsedTimer timer;
+    timer.start();
+    const auto loaded = [&] {
+      return list->model()->rowCount() == 1 && list->model()->index(0, 0).data().toString() == name;
+    };
+    while (!loaded() && timer.elapsed() < 5000) {
+      QApplication::processEvents();
+      QThread::msleep(1);
+    }
+    REQUIRE(loaded());
+  };
+
+  Location trail_target;
+  QObject::connect(&pane, &DirectoryPane::trail_directory_activated, &pane,
+                   [&](const Location& target) { trail_target = target; });
+
+  pane.set_layout(PaneLayout::Tiled, left, {});
+  CHECK_FALSE(address->isReadOnly());
+  wait_for_row(QStringLiteral("child"));
+  emit list->doubleClicked(list->model()->index(0, 0));
+  CHECK(address->text() == QString::fromStdString(child.as_path().string()));
+  CHECK(trail_target.empty());
+
+  pane.set_layout(PaneLayout::Trail, right, left);
+  CHECK(address->isReadOnly());
+  wait_for_row(QStringLiteral("child"));
+  emit list->clicked(list->model()->index(0, 0));
+  CHECK(trail_target == child);
+  CHECK(address->text() == QString::fromStdString(left.as_path().string()));
+
+  pane.set_layout(PaneLayout::Single, right, left);
+  CHECK(pane.isHidden());
+  pane.set_layout(PaneLayout::Tiled, right, left);
+  CHECK(address->text() == QString::fromStdString(child.as_path().string()));
+}

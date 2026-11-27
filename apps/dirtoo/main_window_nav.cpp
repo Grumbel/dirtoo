@@ -4,6 +4,7 @@
 #include "main_window_common.hpp"
 
 #include "async_io.hpp"
+#include "directory_pane.hpp"
 #include "set_membership.hpp"
 #include "path_availability.hpp"
 #include "mime_util.hpp"
@@ -34,7 +35,17 @@ namespace dirtoo::app {
 
 void MainWindow::open_location(const fs::Location& location, bool record_history)
 {
+  open_location_impl(location, record_history, {});
+}
 
+void MainWindow::set_pane_layout(PaneLayout layout)
+{
+  directory_pane_->set_layout(layout, location_, nav_history_.previous_directory());
+}
+
+void MainWindow::open_location_impl(const fs::Location& location, bool record_history,
+                                    const fs::Location& trail_source)
+{
   qInfo().noquote() << QStringLiteral("open_location %1 (history=%2)")
                            .arg(QString::fromStdString(location.as_url()))
                            .arg(record_history);
@@ -64,7 +75,7 @@ void MainWindow::open_location(const fs::Location& location, bool record_history
   update_window_title();
 
   if (record_history) {
-    nav_history_.push(location, true, capture_view_scroll());
+    nav_history_.push(location, true, capture_view_scroll(), trail_source);
     pending_nav_scroll_.reset();
   }
   update_history_actions();
@@ -282,6 +293,9 @@ void MainWindow::on_forward_history_menu(const QPoint& pos)
 
 void MainWindow::update_history_actions()
 {
+  if (directory_pane_ != nullptr) {
+    directory_pane_->set_trail_location(nav_history_.previous_directory());
+  }
   if (back_act_) {
     back_act_->setEnabled(nav_history_.can_go_back());
   }

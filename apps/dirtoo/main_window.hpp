@@ -78,6 +78,9 @@ namespace dirtoo::app {
 class FsTreeScanWorker;
 
 
+class DirectoryPane;
+enum class PaneLayout;
+
 class MainWindow : public QMainWindow {
   Q_OBJECT
 
@@ -264,6 +267,10 @@ private:
   void restore_selection_by_paths(const QStringList& paths, const QString& priority_path);
   void ensure_row_visible(int row);
   void update_history_actions();
+  void open_location_impl(const fs::Location& location, bool record_history,
+                          const fs::Location& trail_source);
+  void set_pane_layout(PaneLayout layout);
+  void activate_file(const fs::FileInfo& file, const fs::Location& directory);
   [[nodiscard]] int capture_view_scroll() const;
   void restore_view_scroll(int scroll_y);
   void apply_pending_nav_scroll();
@@ -386,6 +393,7 @@ private:
   Bookmarks bookmarks_{Bookmarks::default_path()};
   QWidget* location_stack_host_ = nullptr;
   QSplitter* main_splitter_ = nullptr;
+  DirectoryPane* directory_pane_ = nullptr;
   SidebarController sidebar_{this};
   DevicesController devices_{this};
   QAction* show_sidebar_act_ = nullptr;

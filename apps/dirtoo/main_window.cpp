@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "main_window_common.hpp"
+
+#include "directory_pane.hpp"
 #include "thread_util.hpp"
 #include "activity_monitor.hpp"
 #include "fs_tree_scan_worker.hpp"
@@ -246,6 +248,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
 
 void MainWindow::on_refresh()
 {
+  directory_pane_->refresh();
   if (!location_.is_archive() && !location_.is_tag()) {
     app_fs_tree_cache().invalidate(location_.as_path());
   }
