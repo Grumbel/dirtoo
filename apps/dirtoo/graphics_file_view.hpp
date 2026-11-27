@@ -128,6 +128,7 @@ public:
 
 signals:
   void activated(const QModelIndex& index);
+  void clicked(const QModelIndex& index);
   void middle_clicked(const QModelIndex& index);
   void context_menu_requested(const QPoint& global_pos, const QModelIndex& index);
   void tag_chip_clicked(const QString& tag_name);

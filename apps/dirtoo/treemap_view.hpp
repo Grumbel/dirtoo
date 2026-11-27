@@ -35,6 +35,7 @@ public:
 
 signals:
   void path_activated(const QString& path);
+  void path_clicked(const QString& path);
   void path_hovered(const QString& path, quint64 total_size);
 
 protected:
@@ -42,6 +43,7 @@ protected:
   void resizeEvent(QResizeEvent* event) override;
   void mouseMoveEvent(QMouseEvent* event) override;
   void leaveEvent(QEvent* event) override;
+  void mouseReleaseEvent(QMouseEvent* event) override;
   void mouseDoubleClickEvent(QMouseEvent* event) override;
 
 private:

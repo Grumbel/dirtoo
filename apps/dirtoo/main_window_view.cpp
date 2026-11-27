@@ -4,6 +4,7 @@
 
 #include "main_window_common.hpp"
 #include "treemap_view.hpp"
+#include "directory_pane.hpp"
 #include "fs_tree_scan_worker.hpp"
 #include "view_zoom.hpp"
 
@@ -13,6 +14,12 @@
 #include <QStackedWidget>
 
 namespace dirtoo::app {
+
+void MainWindow::sync_pane_presentation()
+{
+  const FileViewStack source{view_stack_, tree_view_, icon_view_, graphics_view_, treemap_view_};
+  directory_pane_->sync_presentation(view_mode_, source, *model_);
+}
 
 void MainWindow::apply_icon_zoom()
 {
@@ -41,6 +48,7 @@ void MainWindow::apply_icon_zoom()
       model_->set_icon_style(false);
       model_->set_icon_detail_level(1);
     }
+    sync_pane_presentation();
     return;
   }
 
@@ -51,6 +59,7 @@ void MainWindow::apply_icon_zoom()
     if (tree_view_ != nullptr) {
       tree_view_->setIconSize(QSize(size, size));
     }
+    sync_pane_presentation();
     return;
   }
 
@@ -85,6 +94,7 @@ void MainWindow::apply_icon_zoom()
   }
   const int detail = std::max(16, size / 4);
   tree_view_->setIconSize(QSize(detail, detail));
+  sync_pane_presentation();
 }
 
 void MainWindow::apply_icon_detail_level()
@@ -152,11 +162,11 @@ void MainWindow::on_zoom_out()
 void MainWindow::set_view_mode(ViewMode mode)
 {
   view_mode_ = mode;
+  FileViewStack{view_stack_, tree_view_, icon_view_, graphics_view_, treemap_view_}.select(mode);
   if (mode == ViewMode::Detail) {
     if (model_ != nullptr) {
       model_->set_icon_style(false);
     }
-    view_stack_->setCurrentWidget(tree_view_);
     if (detail_act_ != nullptr) {
       detail_act_->setChecked(true);
     }
@@ -164,19 +174,16 @@ void MainWindow::set_view_mode(ViewMode mode)
     apply_detail_column_visibility();
     request_thumbnails_for_visible();
   } else if (mode == ViewMode::Treemap) {
-    if (treemap_view_ != nullptr) {
-      view_stack_->setCurrentWidget(treemap_view_);
-    }
     if (treemap_act_ != nullptr) {
       treemap_act_->setChecked(true);
     }
+    sync_pane_presentation();
     refresh_treemap_from_cache();
   } else if (mode == ViewMode::List) {
     if (model_ != nullptr) {
       model_->set_icon_style(false);
       model_->set_icon_detail_level(1);
     }
-    view_stack_->setCurrentWidget(icon_view_);
     if (small_icons_act_ != nullptr) {
       small_icons_act_->setChecked(true);
     }
@@ -192,11 +199,8 @@ void MainWindow::set_view_mode(ViewMode mode)
       }
     }
     if (graphics_view_ != nullptr) {
-      view_stack_->setCurrentWidget(graphics_view_);
       graphics_view_->set_relative_size(mode == ViewMode::RelativeIcons);
       graphics_view_->sync_from_model();
-    } else {
-      view_stack_->setCurrentWidget(icon_view_);
     }
     if (mode == ViewMode::RelativeIcons) {
       if (relative_icons_act_ != nullptr) {
@@ -305,6 +309,7 @@ void MainWindow::apply_detail_column_visibility()
   tree_view_->setColumnHidden(static_cast<int>(FileListColumn::Changed), !visible("changed"));
   tree_view_->setColumnHidden(static_cast<int>(FileListColumn::Birth), !visible("birth"));
   tree_view_->setColumnHidden(static_cast<int>(FileListColumn::Type), !visible("type"));
+  sync_pane_presentation();
 }
 
 

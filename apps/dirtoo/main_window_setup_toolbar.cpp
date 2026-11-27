@@ -289,6 +289,7 @@ void MainWindow::setup_toolbar()
   connect(act, &QAction::toggled, this, [this](bool on) {
     if (model_ != nullptr) {
       model_->set_crop_thumbnails(on);
+      sync_pane_presentation();
     }
     if (icon_view_ != nullptr) {
       icon_view_->viewport()->update();

@@ -51,9 +51,9 @@ public:
   void request_many(const std::vector<dirtoo::fs::Location>& locs, const QStringList& mimes,
                     bool force = false);
 
-  /// Resolve archive-root extract path for a member (MainWindow/ArchiveManager).
+  /// Resolve the extract root for an archive location (MainWindow/ArchiveManager).
   using ExtractedRootFn =
-      std::function<std::optional<std::filesystem::path>(const dirtoo::fs::Location& archive_root)>;
+      std::function<std::optional<std::filesystem::path>(const dirtoo::fs::Location& archive_location)>;
 
   /// Queue thumbs for the given model rows of @p visible. Skips Ready/Pending,
   /// applies directory cache hits (checked off the GUI thread), and extracts

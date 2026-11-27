@@ -74,7 +74,8 @@ members can be extracted on demand for thumbnails and tagging.
 address, Back, Forward, and Up controls. **Trail View** shows the previous
 directory on the left. Click one of its folders to open it on the right and
 keep the left listing available for choosing siblings. Open a folder on the
-right to advance the trail. Switch layouts from the **View** menu. File
+right to advance the trail. The view mode selected in the **View** menu applies
+to both panes, including Details, List, Icons, Relative Icons, and Treemap. File
 management actions apply to the main view on the right. Press **F5** to
 refresh both panes.
 

@@ -256,6 +256,18 @@ void TreemapView::leaveEvent(QEvent* event)
   QWidget::leaveEvent(event);
 }
 
+void TreemapView::mouseReleaseEvent(QMouseEvent* event)
+{
+  const int index = cell_at(event->pos());
+  if (event->button() == Qt::LeftButton && event->modifiers() == Qt::NoModifier && index >= 0) {
+    const auto& node = cells_[static_cast<std::size_t>(index)].node;
+    if (node && node->kind() == tree::FsTreeNodeKind::Directory) {
+      emit path_clicked(QString::fromStdString(node->path().string()));
+    }
+  }
+  QWidget::mouseReleaseEvent(event);
+}
+
 void TreemapView::mouseDoubleClickEvent(QMouseEvent* event)
 {
   const int idx = cell_at(event->pos());

@@ -270,6 +270,7 @@ private:
   void open_location_impl(const fs::Location& location, bool record_history,
                           const fs::Location& trail_source);
   void set_pane_layout(PaneLayout layout);
+  void sync_pane_presentation();
   void activate_file(const fs::FileInfo& file, const fs::Location& directory);
   [[nodiscard]] int capture_view_scroll() const;
   void restore_view_scroll(int scroll_y);

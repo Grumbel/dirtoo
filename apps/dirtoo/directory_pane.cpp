@@ -6,12 +6,22 @@
 #include "archive_listing.hpp"
 #include "async_io.hpp"
 #include "directory_load_worker.hpp"
-#include "file_icons.hpp"
+#include "file_list_model.hpp"
+#include "file_views.hpp"
+#include "fs_tree_scan_worker.hpp"
+#include "graphics_file_view.hpp"
+#include "mime_util.hpp"
+#include "opened_files_store.hpp"
+#include "thumbnail_coordinator.hpp"
+#include "treemap_view.hpp"
 #include "theme_icons.hpp"
 
-#include <QAbstractListModel>
-#include <QAction>
-#include <QKeySequence>
+#include <QHeaderView>
+#include <QImage>
+#include <QPixmap>
+#include <QScrollBar>
+#include <QStackedWidget>
+#include <QTimer>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -79,67 +89,6 @@ Listing load_listing(const fs::Location& location)
 
 } // namespace
 
-class DirectoryPane::Model : public QAbstractListModel {
-public:
-  using QAbstractListModel::QAbstractListModel;
-
-  int rowCount(const QModelIndex& parent) const override
-  {
-    return parent.isValid() ? 0 : static_cast<int>(rows_.size());
-  }
-
-  QVariant data(const QModelIndex& index, int role) const override
-  {
-    if (!index.isValid()) {
-      return {};
-    }
-    const auto& file = at(index);
-    if (role == Qt::DisplayRole) {
-      return QString::fromStdString(file.basename());
-    }
-    if (role == Qt::DecorationRole) {
-      return file_type_icon(file);
-    }
-    return {};
-  }
-
-  const fs::FileInfo& at(const QModelIndex& index) const
-  {
-    return files_[rows_[index.row()]];
-  }
-
-  void set_files(std::vector<fs::FileInfo> files)
-  {
-    beginResetModel();
-    files_ = std::move(files);
-    rebuild_rows();
-    endResetModel();
-  }
-
-  void set_show_hidden(bool show)
-  {
-    beginResetModel();
-    show_hidden_ = show;
-    rebuild_rows();
-    endResetModel();
-  }
-
-private:
-  void rebuild_rows()
-  {
-    rows_.clear();
-    for (std::size_t i = 0; i < files_.size(); ++i) {
-      if (show_hidden_ || !files_[i].basename().starts_with('.')) {
-        rows_.push_back(i);
-      }
-    }
-  }
-
-  std::vector<fs::FileInfo> files_;
-  std::vector<std::size_t> rows_;
-  bool show_hidden_ = false;
-};
-
 DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
 {
   auto* column = new QVBoxLayout(this);
@@ -167,13 +116,33 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
   status_->setWordWrap(true);
   status_->setTextFormat(Qt::PlainText);
   column->addWidget(status_);
-  list_ = new QListView(this);
-  list_->setAccessibleName(tr("Left directory"));
-  list_->setUniformItemSizes(true);
-  list_->setLayoutMode(QListView::Batched);
-  model_ = new Model(list_);
-  list_->setModel(model_);
-  column->addWidget(list_, 1);
+  model_ = new FileListModel(this);
+  model_->set_collection(&collection_);
+  views_ = FileViewStack::create(this, model_);
+  connect(&opened_files_store(), &OpenedFilesStore::membership_changed, model_,
+          &FileListModel::notify_opened_changed);
+  connect(&opened_files_store(), &OpenedFilesStore::store_cleared, model_,
+          &FileListModel::refresh_opened_roles);
+  views_.stack->setAccessibleName(tr("Left directory"));
+  column->addWidget(views_.stack, 1);
+
+  thumbnail_timer_ = new QTimer(this);
+  thumbnail_timer_->setSingleShot(true);
+  thumbnail_timer_->setInterval(120);
+  connect(thumbnail_timer_, &QTimer::timeout, this, &DirectoryPane::request_thumbnails);
+  for (auto* view : {static_cast<QAbstractScrollArea*>(views_.detail),
+                     static_cast<QAbstractScrollArea*>(views_.list),
+                     static_cast<QAbstractScrollArea*>(views_.icons)}) {
+    view->setAcceptDrops(false);
+    view->viewport()->setAcceptDrops(false);
+    connect(view->verticalScrollBar(), &QScrollBar::valueChanged, thumbnail_timer_,
+            [this] { thumbnail_timer_->start(); });
+    connect(view->horizontalScrollBar(), &QScrollBar::valueChanged, thumbnail_timer_,
+            [this] { thumbnail_timer_->start(); });
+  }
+  connect(views_.icons, &GraphicsFileView::visible_window_changed, thumbnail_timer_,
+          [this] { thumbnail_timer_->start(); });
+  connect(model_, &FileListModel::dataChanged, views_.treemap, [this] { views_.treemap->update(); });
 
   connect(back_, &QToolButton::clicked, this, [this] {
     if (auto entry = tiled_history_.go_back()) {
@@ -198,23 +167,32 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
       return fs::Location::from_path(base / input);
     });
   });
-  connect(list_, &QListView::clicked, this, [this](const QModelIndex& index) {
+  const auto click = [this](const QModelIndex& index) {
     if (layout_ == PaneLayout::Trail) {
       activate(index, true);
     }
+  };
+  const auto open = [this](const QModelIndex& index) { activate(index, false); };
+  connect(views_.detail, &QTreeView::clicked, this, click);
+  connect(views_.list, &QListView::clicked, this, click);
+  connect(views_.icons, &GraphicsFileView::clicked, this, click);
+  connect(views_.detail, &QTreeView::activated, this, open);
+  connect(views_.list, &QListView::activated, this, open);
+  connect(views_.icons, &GraphicsFileView::activated, this, open);
+  connect(views_.treemap, &TreemapView::path_activated, this, [this](const QString& path) {
+    activate_directory(fs::Location::from_path_unchecked(path.toStdString()));
   });
-  // Handle double-click directly so a style's single-click activation cannot
-  // open a tiled entry twice or launch a file during a trail directory click.
-  connect(list_, &QListView::doubleClicked, this, [this](const QModelIndex& index) {
-    if (layout_ == PaneLayout::Tiled || (index.isValid() && !is_folder(model_->at(index)))) {
-      activate(index, false);
+  connect(views_.treemap, &TreemapView::path_clicked, this, [this](const QString& path) {
+    if (layout_ == PaneLayout::Trail) {
+      activate_directory(fs::Location::from_path_unchecked(path.toStdString()));
     }
   });
-  auto* open = new QAction(list_);
-  open->setShortcuts({QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)});
-  open->setShortcutContext(Qt::WidgetShortcut);
-  list_->addAction(open);
-  connect(open, &QAction::triggered, this, [this] { activate(list_->currentIndex(), false); });
+}
+
+DirectoryPane::~DirectoryPane()
+{
+  // Destroy the views before their shared model and backing collection.
+  delete views_.stack;
 }
 
 void DirectoryPane::set_layout(PaneLayout layout, const fs::Location& current,
@@ -255,13 +233,16 @@ void DirectoryPane::set_show_hidden(bool show)
 {
   if (show_hidden_ != show) {
     show_hidden_ = show;
-    model_->set_show_hidden(show);
+    collection_.set_show_hidden(show);
+    model_->refresh();
+    refresh_treemap();
+    thumbnail_timer_->start();
   }
 }
 
-void DirectoryPane::restore_list_focus()
+void DirectoryPane::focus_view()
 {
-  list_->setFocus(Qt::OtherFocusReason);
+  views_.stack->currentWidget()->setFocus(Qt::OtherFocusReason);
 }
 
 void DirectoryPane::refresh()
@@ -293,7 +274,15 @@ void DirectoryPane::display(const fs::Location& location)
 
   displayed_ = directory;
   ++generation_;
-  model_->set_files({});
+  collection_.clear();
+  model_->refresh();
+  views_.treemap->clear();
+  if (thumbnails_) {
+    thumbnails_->cancel_all();
+    thumbnails_->clear_aliases();
+    model_->clear_pending_thumbnails();
+  }
+  refresh_treemap();
   if (displayed_.empty()) {
     status_->setText(layout_ == PaneLayout::Trail ? tr("No previous directory") : QString{});
     status_->show();
@@ -326,7 +315,9 @@ void DirectoryPane::start_load()
            }
            status_->setText(listing.error);
            status_->setVisible(!listing.error.isEmpty());
-           model_->set_files(std::move(listing.files));
+           collection_.set_items_unsorted(std::move(listing.files));
+           model_->refresh();
+           thumbnail_timer_->start();
          });
 }
 
@@ -350,16 +341,16 @@ void DirectoryPane::resolve_tiled_location(std::function<fs::Location()> resolve
 
 void DirectoryPane::activate(const QModelIndex& index, bool directory_only)
 {
-  if (!index.isValid()) {
+  if (!index.isValid() || layout_ == PaneLayout::Single) {
     return;
   }
-  const auto file = model_->at(index);
+  const auto* info = model_->file_at(index.row());
+  if (!info) {
+    return;
+  }
+  const auto file = *info;
   if (is_folder(file)) {
-    if (layout_ == PaneLayout::Trail) {
-      emit trail_directory_activated(file.location());
-    } else {
-      navigate(file.location());
-    }
+    activate_directory(file.location());
   } else if (!directory_only) {
     if (displayed_.is_file() && !file.is_broken_symlink() && fs::looks_like_archive(file.path())) {
       run_io(this, [path = file.path()] {
@@ -381,6 +372,117 @@ void DirectoryPane::activate(const QModelIndex& index, bool directory_only)
       emit file_activated(file, displayed_);
     }
   }
+}
+
+void DirectoryPane::activate_directory(const fs::Location& location)
+{
+  if (layout_ == PaneLayout::Trail) {
+    emit trail_directory_activated(location);
+  } else if (layout_ == PaneLayout::Tiled) {
+    navigate(location);
+  }
+}
+
+void DirectoryPane::sync_presentation(ViewMode mode, const FileViewStack& source,
+                                      const FileListModel& model)
+{
+  const bool changed = view_mode_ != mode;
+  view_mode_ = mode;
+  model_->set_icon_style(mode == ViewMode::Icons || mode == ViewMode::RelativeIcons);
+  if (model_->icon_detail_level() != model.icon_detail_level()) {
+    model_->set_icon_detail_level(model.icon_detail_level());
+  }
+  if (model_->crop_thumbnails() != model.crop_thumbnails()) {
+    model_->set_crop_thumbnails(model.crop_thumbnails());
+  }
+  views_.detail->setIconSize(source.detail->iconSize());
+  for (int column = 0; column < model.columnCount(); ++column) {
+    views_.detail->setColumnHidden(column, source.detail->isColumnHidden(column));
+  }
+  views_.list->setViewMode(source.list->viewMode());
+  views_.list->setFlow(source.list->flow());
+  views_.list->setWrapping(source.list->isWrapping());
+  views_.list->setWordWrap(source.list->wordWrap());
+  views_.list->setIconSize(source.list->iconSize());
+  views_.list->setGridSize(source.list->gridSize());
+  views_.list->setSpacing(source.list->spacing());
+  views_.icons->set_tile_size(source.icons->tile_size());
+  views_.icons->set_relative_size(mode == ViewMode::RelativeIcons);
+  views_.select(mode);
+  if (changed) {
+    refresh_treemap();
+  }
+  thumbnail_timer_->start();
+}
+
+void DirectoryPane::refresh_treemap()
+{
+  if (view_mode_ != ViewMode::Treemap || !displayed_.is_file() || displayed_.empty() ||
+      treemap_loading_) {
+    return;
+  }
+  treemap_loading_ = true;
+  run_io(this, [path = displayed_.as_path(), show_hidden = show_hidden_] {
+    auto& cache = app_fs_tree_cache();
+    tree::ScanOptions options;
+    options.include_hidden = show_hidden;
+    try {
+      auto snapshot = cache.snapshot(path);
+      if (!snapshot) {
+        snapshot = cache.scan(path, options);
+      }
+      return snapshot;
+    } catch (const std::exception& error) {
+      qWarning() << "Left treemap scan failed:" << error.what();
+      return std::shared_ptr<const tree::FsTreeNode>{};
+    }
+  }, [this, location = displayed_, show_hidden = show_hidden_](std::shared_ptr<const tree::FsTreeNode> snapshot) {
+    treemap_loading_ = false;
+    if (location != displayed_ || show_hidden != show_hidden_) {
+      refresh_treemap();
+    } else if (view_mode_ == ViewMode::Treemap) {
+      views_.treemap->set_root(std::move(snapshot));
+    }
+  });
+}
+
+void DirectoryPane::request_thumbnails()
+{
+  const auto& visible = collection_.visible_items();
+  if (layout_ == PaneLayout::Single || visible.empty()) {
+    return;
+  }
+  auto rows = views_.viewport_rows(view_mode_, std::min<std::size_t>(visible.size(), 128));
+  if (rows.empty()) {
+    return;
+  }
+  if (rows.size() > 256) {
+    rows.erase(rows.begin() + 128, rows.end() - 128);
+  }
+  if (!thumbnails_) {
+    thumbnails_ = new ThumbnailCoordinator(this);
+    connect(thumbnails_, &ThumbnailCoordinator::thumbnail_ready, this,
+            [this](const fs::Location& location, const QString& path) {
+              const QString key = QString::fromStdString(location.as_path().string());
+              const auto alias = thumbnails_->aliases().value(key, key);
+              run_io(this, [path] { return QImage(path); }, [this, alias](const QImage& image) {
+                if (image.isNull()) {
+                  model_->set_thumbnail_failed(alias);
+                } else {
+                  model_->set_thumbnail(alias, QIcon(QPixmap::fromImage(image)));
+                }
+              });
+            });
+    connect(thumbnails_, &ThumbnailCoordinator::thumbnail_failed, this,
+            [this](const fs::Location& location, const QString& error) {
+              const QString key = QString::fromStdString(location.as_path().string());
+              const auto alias = thumbnails_->aliases().value(key, key);
+              const bool show_error = mime_expects_thumbnail(mime_from_extension(location.as_path()))
+                  && !error.contains(QStringLiteral("No thumbnailer available"), Qt::CaseInsensitive);
+              model_->set_thumbnail_failed(alias, show_error ? error : QString{});
+            });
+  }
+  thumbnails_->request_rows(visible, rows, model_, {});
 }
 
 } // namespace dirtoo::app

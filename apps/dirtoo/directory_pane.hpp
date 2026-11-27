@@ -5,6 +5,8 @@
 
 #include "dirtoo/fs/file_info.hpp"
 #include "navigation_history.hpp"
+#include "file_view_stack.hpp"
+#include "dirtoo/collection/file_collection.hpp"
 
 #include <QWidget>
 
@@ -12,10 +14,12 @@
 
 class QLabel;
 class QLineEdit;
-class QListView;
+class QTimer;
 class QToolButton;
 
 namespace dirtoo::app {
+
+class ThumbnailCoordinator;
 
 enum class PaneLayout { Single, Tiled, Trail };
 
@@ -25,25 +29,29 @@ class DirectoryPane : public QWidget {
 
 public:
   explicit DirectoryPane(QWidget* parent);
+  ~DirectoryPane() override;
   void set_layout(PaneLayout layout, const fs::Location& current,
                   const fs::Location& previous);
   void set_trail_location(const fs::Location& previous);
   void set_show_hidden(bool show);
   void refresh();
-  void restore_list_focus();
+  void focus_view();
+  void sync_presentation(ViewMode mode, const FileViewStack& source,
+                         const FileListModel& model);
 
 signals:
   void trail_directory_activated(const fs::Location& location);
   void file_activated(const fs::FileInfo& file, const fs::Location& directory);
 
 private:
-  class Model;
-
   void navigate(const fs::Location& location);
   void display(const fs::Location& location);
   void start_load();
   void resolve_tiled_location(std::function<fs::Location()> resolve);
   void activate(const QModelIndex& index, bool directory_only);
+  void activate_directory(const fs::Location& location);
+  void refresh_treemap();
+  void request_thumbnails();
 
   PaneLayout layout_ = PaneLayout::Single;
   NavigationHistory tiled_history_;
@@ -59,8 +67,13 @@ private:
   QToolButton* up_ = nullptr;
   QLineEdit* address_ = nullptr;
   QLabel* status_ = nullptr;
-  QListView* list_ = nullptr;
-  Model* model_ = nullptr;
+  collection::FileCollection collection_;
+  FileListModel* model_ = nullptr;
+  FileViewStack views_{};
+  ViewMode view_mode_ = ViewMode::Detail;
+  ThumbnailCoordinator* thumbnails_ = nullptr;
+  QTimer* thumbnail_timer_ = nullptr;
+  bool treemap_loading_ = false;
 };
 
 } // namespace dirtoo::app

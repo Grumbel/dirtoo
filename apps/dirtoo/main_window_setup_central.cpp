@@ -12,6 +12,7 @@
 #include "location_url.hpp"
 #include "location_menu_helpers.hpp"
 #include "file_views.hpp"
+#include "file_view_stack.hpp"
 #include "file_context_menu.hpp"
 #include "file_item_delegate.hpp"
 #include "devices_controller.hpp"
@@ -120,38 +121,15 @@ void MainWindow::setup_central_ui()
   connect(&opened_files_store(), &OpenedFilesStore::store_cleared, model_,
           &FileListModel::refresh_opened_roles);
 
-  view_stack_ = new QStackedWidget(central);
+  const auto views = FileViewStack::create(right, model_);
+  view_stack_ = views.stack;
+  tree_view_ = views.detail;
+  icon_view_ = views.list;
+  graphics_view_ = views.icons;
+  treemap_view_ = views.treemap;
 
-  tree_view_ = new FileTreeView(view_stack_);
-  tree_view_->setModel(model_);
-  tree_view_->setFrameShape(QFrame::NoFrame);
-  tree_view_->setRootIsDecorated(false);
-  // Prefer uniform heights for large-dir scroll cost; toggle off when group/time-gap
-  // separators need variable row height (see update_detail_row_heights).
-  tree_view_->setUniformRowHeights(true);
-  tree_view_->setAlternatingRowColors(true);
-  tree_view_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-  tree_view_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-  tree_view_->setSelectionBehavior(QAbstractItemView::SelectRows);
-  tree_view_->setSortingEnabled(false);
-  tree_view_->setContextMenuPolicy(Qt::CustomContextMenu);
-  tree_view_->setDragEnabled(true);
-  tree_view_->setAcceptDrops(true);
-  tree_view_->viewport()->setAcceptDrops(true);
-  tree_view_->setDropIndicatorShown(true);
-  tree_view_->setDragDropMode(QAbstractItemView::DragDrop);
-  tree_view_->setDefaultDropAction(Qt::CopyAction);
-  tree_view_->setDragDropOverwriteMode(false);
-  tree_view_->setIconSize(QSize(32, 32));
-  tree_view_->header()->setStretchLastSection(true);
-  tree_view_->header()->setSectionsClickable(true);
-  tree_view_->header()->setSortIndicatorShown(true);
-  tree_view_->setColumnWidth(0, 320);
-  tree_view_->setColumnWidth(1, 100);
-  tree_view_->setColumnWidth(2, 160);
   {
-    auto* del = new FileItemDelegate(model_, tree_view_);
-    tree_view_->setItemDelegate(del);
+    auto* del = static_cast<FileItemDelegate*>(tree_view_->itemDelegate());
     connect(del, &FileItemDelegate::tag_chip_clicked, this, [this](const QString& tag) {
       const QString expr = QStringLiteral("tag:%1").arg(tag);
       if (filter_search_.filter_text() == expr) {
@@ -170,18 +148,9 @@ void MainWindow::setup_central_ui()
   connect(tree_view_->header(), &QHeaderView::sectionClicked, this, &MainWindow::on_header_clicked);
   connect(tree_view_->verticalScrollBar(), &QScrollBar::valueChanged, this,
         [this](int) { request_thumbnails_for_visible(); });
-  view_stack_->addWidget(tree_view_);
 
-  icon_view_ = new FileListView(view_stack_);
-  icon_view_->setModel(model_);
-  icon_view_->setFrameShape(QFrame::NoFrame);
-  icon_view_->setViewMode(QListView::IconMode);
-  icon_view_->setResizeMode(QListView::Adjust);
-  icon_view_->setMovement(QListView::Static);
-  icon_view_->setUniformItemSizes(true);
   {
-    auto* del = new FileItemDelegate(model_, icon_view_);
-    icon_view_->setItemDelegate(del);
+    auto* del = static_cast<FileItemDelegate*>(icon_view_->itemDelegate());
     connect(del, &FileItemDelegate::tag_chip_clicked, this, [this](const QString& tag) {
       const QString expr = QStringLiteral("tag:%1").arg(tag);
       if (filter_search_.filter_text() == expr) {
@@ -193,16 +162,6 @@ void MainWindow::setup_central_ui()
     connect(del, &FileItemDelegate::tag_chip_menu_requested, this, &MainWindow::show_tag_chip_menu);
     connect(del, &FileItemDelegate::group_header_clicked, this, &MainWindow::on_group_header_activated);
   }
-  icon_view_->setWordWrap(true);
-  icon_view_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-  icon_view_->setContextMenuPolicy(Qt::CustomContextMenu);
-  icon_view_->setDragEnabled(true);
-  icon_view_->setAcceptDrops(true);
-  icon_view_->viewport()->setAcceptDrops(true);
-  icon_view_->setDropIndicatorShown(true);
-  icon_view_->setDragDropMode(QAbstractItemView::DragDrop);
-  icon_view_->setDefaultDropAction(Qt::CopyAction);
-  icon_view_->setDragDropOverwriteMode(false);
   connect(icon_view_, &QListView::activated, this, &MainWindow::on_item_activated);
   icon_view_->viewport()->installEventFilter(this);
   icon_view_->installEventFilter(this);
@@ -211,11 +170,7 @@ void MainWindow::setup_central_ui()
         [this](int) { request_thumbnails_for_visible(); });
   connect(icon_view_->horizontalScrollBar(), &QScrollBar::valueChanged, this,
         [this](int) { request_thumbnails_for_visible(); });
-  view_stack_->addWidget(icon_view_);
 
-  graphics_view_ = new GraphicsFileView(view_stack_);
-  graphics_view_->set_model(model_);
-  graphics_view_->setFrameShape(QFrame::NoFrame);
   graphics_view_->viewport()->installEventFilter(this);
   graphics_view_->installEventFilter(this);
   connect(graphics_view_, &GraphicsFileView::activated, this, &MainWindow::on_item_activated);
@@ -247,10 +202,7 @@ void MainWindow::setup_central_ui()
         [this](int) { request_thumbnails_for_visible(); });
   connect(graphics_view_->horizontalScrollBar(), &QScrollBar::valueChanged, this,
         [this](int) { request_thumbnails_for_visible(); });
-  view_stack_->addWidget(graphics_view_);
 
-  treemap_view_ = new TreemapView(view_stack_);
-  treemap_view_->set_thumbnail_model(model_);
   connect(model_, &FileListModel::dataChanged, treemap_view_, [this] {
     if (view_mode_ == ViewMode::Treemap && treemap_view_ != nullptr) {
       treemap_view_->update();
@@ -266,7 +218,6 @@ void MainWindow::setup_central_ui()
   connect(treemap_view_, &TreemapView::path_hovered, this, [this](const QString& path, quint64 total) {
     set_status(QStringLiteral("%1 — %2").arg(path, format_byte_size(total)));
   });
-  view_stack_->addWidget(treemap_view_);
 
   apply_icon_zoom();
 
@@ -281,7 +232,7 @@ void MainWindow::setup_central_ui()
           [this](const fs::Location& target) {
             if (target != location_) {
               open_location_impl(target, true, nav_history_.previous_directory());
-              directory_pane_->restore_list_focus();
+              directory_pane_->focus_view();
             }
           });
   connect(directory_pane_, &DirectoryPane::file_activated, this, &MainWindow::activate_file);

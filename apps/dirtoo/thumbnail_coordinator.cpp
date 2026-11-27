@@ -220,52 +220,32 @@ void ThumbnailCoordinator::request_rows(const std::vector<fs::FileInfo>& visible
     if (fi.location().is_archive()) {
       const auto archive_file = fi.location().as_path();
       const auto member = fi.location().entry_path();
-      const auto cache_root = archive_member_cache_root("dirtoo-archive-thumbs");
-      const auto dest_dir = archive_member_dest_dir(cache_root, archive_file);
-
-      std::filesystem::path real;
-      // Prefer shared extract cache (TagJob / prior thumbs) before full archive open.
-      {
-        std::error_code ec;
-        const auto cached = dest_dir / member;
-        if (!member.empty() && std::filesystem::is_regular_file(cached, ec) && !ec) {
-          real = cached;
-        }
-      }
-      if (real.empty() && extracted_root) {
-        const fs::Location archive_root = fs::Location::from_archive(fi.location().as_path(), {});
-        if (const auto root = extracted_root(archive_root)) {
-          real = *root / member;
-        }
-      }
-      if (real.empty() || !std::filesystem::exists(real)) {
-        // Extract single member off the GUI thread, then ask Thumbnailer1.
-        const QString key = model_key;
-        const QString mime_copy = mime;
-        QPointer<FileListModel> model_guard(model);
-        run_io(
-            this,
-            [archive_file, member, dest_dir] {
-              return ensure_archive_member_extracted(archive_file, member, dest_dir);
-            },
-            [this, key, mime_copy, model_guard](std::optional<std::filesystem::path> extracted) {
-              if (!extracted) {
-                if (model_guard) {
-                  model_guard->set_thumbnail_failed(key);
-                }
-                return;
+      const auto extracted = extracted_root ? extracted_root(fi.location()) : std::nullopt;
+      QPointer<FileListModel> model_guard(model);
+      run_io(
+          this,
+          [archive_file, member, extracted]() -> std::optional<std::filesystem::path> {
+            const auto cache_root = archive_member_cache_root("dirtoo-archive-thumbs");
+            const auto dest_dir = archive_member_dest_dir(cache_root, archive_file);
+            std::error_code ec;
+            if (!member.empty() && std::filesystem::is_regular_file(dest_dir / member, ec)) {
+              return dest_dir / member;
+            }
+            if (extracted && std::filesystem::exists(*extracted / member, ec)) {
+              return *extracted / member;
+            }
+            return ensure_archive_member_extracted(archive_file, member, dest_dir);
+          },
+          [this, key = model_key, mime, model_guard](std::optional<std::filesystem::path> path) {
+            if (!path) {
+              if (model_guard) {
+                model_guard->set_thumbnail_failed(key);
               }
-              const std::filesystem::path out_path = *extracted;
-              const QString real_path = QString::fromStdString(out_path.string());
-              thumb_alias_.insert(real_path, key);
-              request_one(fs::Location::from_path(out_path), mime_copy);
-            });
-        continue;
-      }
-      const QString real_path = QString::fromStdString(real.string());
-      thumb_alias_.insert(real_path, model_key);
-      locs.push_back(fs::Location::from_path(real));
-      mimes.push_back(mime);
+              return;
+            }
+            thumb_alias_.insert(QString::fromStdString(path->string()), key);
+            request_one(fs::Location::from_path_unchecked(*path), mime);
+          });
       continue;
     }
 

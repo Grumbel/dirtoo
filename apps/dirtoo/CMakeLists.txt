@@ -39,6 +39,8 @@ qt_add_library(dirtoo-app-gui STATIC
   async_io.hpp
   directory_pane.cpp
   directory_pane.hpp
+  file_view_stack.cpp
+  file_view_stack.hpp
   file_icons.cpp
   file_icons.hpp
   path_availability.cpp

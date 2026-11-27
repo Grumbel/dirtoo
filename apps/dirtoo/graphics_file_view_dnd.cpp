@@ -51,6 +51,11 @@ void GraphicsFileView::mouseReleaseEvent(QMouseEvent* event)
       && pending_single_select_row_ >= 0) {
     select_row(pending_single_select_row_, /*clear_others=*/true);
   }
+  const auto index = index_at(event->pos());
+  const bool click = event->button() == Qt::LeftButton && !drag_started_ &&
+                     event->modifiers() == Qt::NoModifier && index.isValid() &&
+                     index.row() == press_row_ &&
+                     (event->pos() - drag_start_pos_).manhattanLength() < QApplication::startDragDistance();
   pending_single_select_row_ = -1;
   press_row_ = -1;
   drag_started_ = false;
@@ -58,6 +63,9 @@ void GraphicsFileView::mouseReleaseEvent(QMouseEvent* event)
   QGraphicsView::mouseReleaseEvent(event);
   // Restore rubber-band as the default empty-area interaction.
   setDragMode(QGraphicsView::RubberBandDrag);
+  if (click) {
+    emit clicked(index);
+  }
 }
 
 void GraphicsFileView::contextMenuEvent(QContextMenuEvent* event)

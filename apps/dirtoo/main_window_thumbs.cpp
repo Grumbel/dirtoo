@@ -4,6 +4,7 @@
 #include "main_window_common.hpp"
 #include "mime_util.hpp"
 #include "directory_thumbnail_worker.hpp"
+#include "file_view_stack.hpp"
 
 #include "dirtoo/archive/archive_index.hpp"
 #include "dirtoo/thumbnail/thumbnailer.hpp"
@@ -143,57 +144,8 @@ void MainWindow::flush_viewport_thumbnails()
     model_->clear_stale_pending_thumbnails(60000);
   }
 
-  std::vector<int> rows;
-  bool from_viewport = false;
-  if (view_mode_ == ViewMode::Treemap) {
-    // Not an item-view: request thumbs for the full visible listing (one dir
-    // level — same paths as treemap cells when the list is unfiltered).
-    rows.resize(visible.size());
-    for (std::size_t i = 0; i < visible.size(); ++i) {
-      rows[i] = static_cast<int>(i);
-    }
-    from_viewport = !rows.empty();
-  } else if (view_mode_ == ViewMode::Icons && graphics_view_ != nullptr) {
-    rows = graphics_view_->viewport_model_rows();
-    from_viewport = !rows.empty();
-  } else if (QAbstractItemView* view = current_view()) {
-    const QRect vp = view->viewport()->rect();
-    QSet<int> row_set;
-    int step_y = 24;
-    int step_x = vp.width();
-    if (view_mode_ == ViewMode::List && icon_view_ != nullptr) {
-      const QSize grid = icon_view_->gridSize();
-      step_x = std::max(48, grid.width() > 0 ? grid.width() : 180);
-      step_y = std::max(16, grid.height() > 0 ? grid.height() : 24);
-    } else {
-      const int hint = view->sizeHintForRow(0);
-      step_y = std::max(8, hint > 0 ? hint : 24);
-      step_x = std::max(64, vp.width() / 4);
-    }
-    for (int x = 4; x < vp.width() + step_x; x += step_x) {
-      const int sx = std::min(x, std::max(0, vp.width() - 4));
-      for (int y = 4; y < vp.height() + step_y; y += step_y) {
-        const int sy = std::min(y, std::max(0, vp.height() - 4));
-        const QModelIndex idx = view->indexAt(QPoint(sx, sy));
-        if (idx.isValid()) {
-          row_set.insert(idx.row());
-        }
-      }
-    }
-    if (row_set.isEmpty()) {
-      const QModelIndex top = view->indexAt(vp.topLeft() + QPoint(4, 4));
-      const QModelIndex bot = view->indexAt(vp.bottomLeft() + QPoint(4, -4));
-      if (top.isValid()) {
-        row_set.insert(top.row());
-      }
-      if (bot.isValid()) {
-        row_set.insert(bot.row());
-      }
-    }
-    rows.assign(row_set.begin(), row_set.end());
-    std::sort(rows.begin(), rows.end());
-    from_viewport = !rows.empty();
-  }
+  const FileViewStack views{view_stack_, tree_view_, icon_view_, graphics_view_, treemap_view_};
+  auto rows = views.viewport_rows(view_mode_, visible.size());
 
   // Fallback (no view geometry): only the head of the list.
   constexpr int kMaxFallback = 48;
@@ -209,9 +161,7 @@ void MainWindow::flush_viewport_thumbnails()
     for (int r = 0; r < n; ++r) {
       rows.push_back(r);
     }
-  } else if (!from_viewport && static_cast<int>(rows.size()) > kMaxFallback) {
-    rows.resize(static_cast<std::size_t>(kMaxFallback));
-  } else if (from_viewport && static_cast<int>(rows.size()) > kMaxViewportHard) {
+  } else if (static_cast<int>(rows.size()) > kMaxViewportHard) {
     // Keep top and bottom of the window (never a middle-only slice).
     std::vector<int> kept;
     kept.reserve(static_cast<std::size_t>(kMaxViewportHard));
