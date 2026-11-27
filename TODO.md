@@ -821,6 +821,7 @@ Keep: `predicates_name/media/fuzzy/meta/content/misc.cpp` and `predicates_detail
 - [x] Add Tiled and Trail layouts for side-by-side directory browsing
 - [x] Highlight the icon for the right-hand directory in Trail View
 - [x] Filter the left listing independently in Tiled and Trail View
+- [x] Show and apply scoped pinned filters in the left pane
 - [x] Home/End should jump to the top/bottom of the file view
 - [x] type-ahead in the file view should jump to a file matching the name, currently does nothing
 - [x] folders with thumbnails should still be recognizable as folders,

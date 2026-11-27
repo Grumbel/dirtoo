@@ -48,7 +48,8 @@ app documents the full language; `dt-filter --help` covers the same from the CLI
 
 **QuickFilter chips** under the listing offer one-click type and tag filters
 (including untagged helpers when useful). Pin expressions you use often; pins
-can be limited to a folder or a whole subtree.
+can be limited to a folder or a whole subtree. In Tiled and Trail View, the
+left pane shows pins for its own directory and applies them to its listing.
 
 **Recursive search** (**F3** / **Ctrl+F**) uses the same language when the file
 might sit deeper under the current location.

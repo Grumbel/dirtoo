@@ -5,6 +5,7 @@
 #include "badge_icons.hpp"
 
 #include "app_settings.hpp"
+#include "quick_filter_bar.hpp"
 
 #include "dirtoo/fs/location.hpp"
 
@@ -288,5 +289,7 @@ int main(int argc, char* argv[])
 
   window.show();
 
-  return app.exec();
+  const int result = app.exec();
+  dirtoo::app::QuickFilterBar::finish_saving_pins();
+  return result;
 }

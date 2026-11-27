@@ -21,6 +21,7 @@ class QLabel;
 
 namespace dirtoo::app {
 
+class QuickFilterBar;
 class ThumbnailCoordinator;
 
 enum class PaneLayout { Single, Tiled, Trail };
@@ -90,6 +91,7 @@ private:
 
   LocationChrome location_chrome_{this};
   FilterSearchChrome filter_chrome_{this};
+  QuickFilterBar* quick_filter_bar_ = nullptr;
   QTimer filter_timer_;
   quint64 filter_revision_ = 0;
   bool filtering_ = false;

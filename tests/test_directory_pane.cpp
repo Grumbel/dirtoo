@@ -8,6 +8,7 @@
 #include "graphics_file_view.hpp"
 #include "treemap_view.hpp"
 #include "navigation_history.hpp"
+#include "quick_filter_bar.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -19,6 +20,9 @@
 #include <QListView>
 #include <QMouseEvent>
 #include <QTemporaryDir>
+#include <QScopeGuard>
+#include <QSettings>
+#include <QToolButton>
 #include <QStackedWidget>
 #include <QThread>
 
@@ -72,6 +76,15 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   QApplication app(argc, argv);
   QTemporaryDir temp;
   REQUIRE(temp.isValid());
+  const auto old_config = qgetenv("XDG_CONFIG_HOME");
+  const auto restore_config = qScopeGuard([old_config] {
+    if (old_config.isNull()) {
+      qunsetenv("XDG_CONFIG_HOME");
+    } else {
+      qputenv("XDG_CONFIG_HOME", old_config);
+    }
+  });
+  qputenv("XDG_CONFIG_HOME", temp.filePath(QStringLiteral("config")).toUtf8());
   QDir root(temp.path());
   REQUIRE(root.mkpath(QStringLiteral("left/child")));
   REQUIRE(root.mkpath(QStringLiteral("right/other")));
@@ -111,6 +124,20 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
     wait_for_row(QStringLiteral("child"));
   };
 
+  auto* quick_filters = pane.findChild<dirtoo::app::QuickFilterBar*>();
+  REQUIRE(quick_filters);
+  dirtoo::app::QuickFilterBar peer;
+  peer.set_current_directory(QString::fromStdString(left.as_path().string()));
+  const auto button = [](const dirtoo::app::QuickFilterBar& bar, const QString& label) -> QToolButton* {
+    for (auto* candidate : bar.findChildren<QToolButton*>()) {
+      if (!candidate->isHidden() && candidate->text() == label) {
+        return candidate;
+      }
+    }
+    return nullptr;
+  };
+  const auto expression = QStringLiteral("*.png");
+
   int menu_requests = 0;
   Location menu_location;
   std::vector<dirtoo::fs::FileInfo> menu_selection;
@@ -145,6 +172,26 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   pane.set_layout(PaneLayout::Trail, right, left);
   wait_for_row(QStringLiteral("child"));
   check_filter();
+  auto* pin = button(*quick_filters, QStringLiteral("Pin filter"));
+  REQUIRE(pin);
+  wait_for([&] { return pin->isEnabled(); });
+  filter->setText(expression);
+  pin->click();
+  pane.clear_filter();
+  REQUIRE(button(peer, expression));
+  wait_for([&] { return button(*quick_filters, expression) != nullptr; });
+  auto* chip = button(*quick_filters, expression);
+  chip->click();
+  CHECK(filter->text() == expression);
+  CHECK(chip->isChecked());
+  CHECK_FALSE(button(peer, expression)->isChecked());
+  wait_for([&] { return list->model()->rowCount() == 0; });
+  chip->click();
+  wait_for_row(QStringLiteral("child"));
+  dirtoo::app::QuickFilterBar::finish_saving_pins();
+  const QSettings saved_pins(temp.filePath(QStringLiteral("config/dirtoo/quick_filters.ini")),
+                             QSettings::IniFormat);
+  CHECK(saved_pins.value(QStringLiteral("pins/1/expression")).toString() == expression);
   auto* detail = pane.findChild<QTreeView*>();
   REQUIRE(detail);
   source.detail->setColumnHidden(1, true);
@@ -210,6 +257,7 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   emit pane.location_chrome().location_activated(right);
   CHECK(pane.location() == right);
   CHECK(trail_source == right);
+  CHECK_FALSE(button(*quick_filters, expression));
   CHECK(trail_target.empty());
   pane.set_trail_location(child, left);
   pane.set_view_mode(dirtoo::app::ViewMode::List);
@@ -233,5 +281,10 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   CHECK(pane.history().can_go_back());
   wait_for_row(QStringLiteral("child"));
   check_filter();
+  wait_for([&] { return button(*quick_filters, expression) != nullptr; });
+  button(*quick_filters, expression)->click();
+  wait_for([&] { return list->model()->rowCount() == 0; });
+  pane.clear_filter();
+  wait_for_row(QStringLiteral("child"));
   CHECK_FALSE(list->model()->index(0, 0).data(dirtoo::app::IsTrailTargetRole).toBool());
 }

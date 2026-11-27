@@ -43,6 +43,9 @@ class QuickFilterBar : public QWidget {
 public:
   explicit QuickFilterBar(QWidget* parent = nullptr);
 
+  /// Finish queued settings writes after the application event loop exits.
+  static void finish_saving_pins();
+
   /// Current location used for Directory/Subtree visibility (normalized path).
   void set_current_directory(const QString& path);
 
@@ -79,8 +82,7 @@ private:
   void set_pin_scope(int pin_index, QuickFilterScope scope);
   void remove_pin(int pin_index);
   [[nodiscard]] bool pin_visible(const PinnedQuickFilter& pin) const;
-  void load_pins();
-  void save_pins() const;
+  void save_pins();
   void relayout_height();
 
 protected:

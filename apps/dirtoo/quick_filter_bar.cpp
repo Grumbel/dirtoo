@@ -3,6 +3,10 @@
 
 #include "quick_filter_bar.hpp"
 #include "flow_layout.hpp"
+#include "async_io.hpp"
+#include <QCoreApplication>
+#include <QLoggingCategory>
+#include <QPointer>
 #include <QList>
 #include <QHash>
 #include "set_paint.hpp"
@@ -216,6 +220,101 @@ QString pins_settings_path()
   const QString dir =
       QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/dirtoo");
   return dir + QStringLiteral("/quick_filters.ini");
+}
+
+Q_LOGGING_CATEGORY(quick_filter_log, "dirtoo.quick_filter")
+
+std::vector<PinnedQuickFilter> read_pins()
+{
+  std::vector<PinnedQuickFilter> pins;
+  QSettings settings(pins_settings_path(), QSettings::IniFormat);
+  const int n = settings.beginReadArray(QStringLiteral("pins"));
+  for (int i = 0; i < n; ++i) {
+    settings.setArrayIndex(i);
+    PinnedQuickFilter pin;
+    pin.expression = settings.value(QStringLiteral("expression")).toString().trimmed();
+    if (pin.expression.isEmpty()) {
+      continue;
+    }
+    pin.label = settings.value(QStringLiteral("label")).toString();
+    pin.scope = scope_from_string(settings.value(QStringLiteral("scope")).toString());
+    pin.directories =
+        normalize_dir_list(settings.value(QStringLiteral("directories")).toStringList());
+    pins.push_back(std::move(pin));
+  }
+  settings.endArray();
+  return pins;
+}
+
+void write_pins(const std::vector<PinnedQuickFilter>& pins)
+{
+  const QString path = pins_settings_path();
+  const QString dir = QFileInfo(path).absolutePath();
+  QDir().mkpath(dir);
+  QSettings settings(path, QSettings::IniFormat);
+  settings.remove(QStringLiteral("pins"));
+  settings.beginWriteArray(QStringLiteral("pins"), static_cast<int>(pins.size()));
+  for (int i = 0; i < static_cast<int>(pins.size()); ++i) {
+    settings.setArrayIndex(i);
+    const auto& pin = pins[static_cast<std::size_t>(i)];
+    settings.setValue(QStringLiteral("expression"), pin.expression);
+    settings.setValue(QStringLiteral("label"), pin.label);
+    settings.setValue(QStringLiteral("scope"), scope_to_string(pin.scope));
+    settings.setValue(QStringLiteral("directories"), pin.directories);
+  }
+  settings.endArray();
+  settings.sync();
+  if (settings.status() != QSettings::NoError) {
+    qCWarning(quick_filter_log) << "Could not save pinned filters to" << path;
+  }
+}
+
+class SharedQuickFilterPins : public QObject {
+  Q_OBJECT
+
+public:
+  explicit SharedQuickFilterPins(QObject* parent) : QObject(parent)
+  {
+    run_io(this, read_pins, [this](std::vector<PinnedQuickFilter> pins) {
+      pins_ = std::move(pins);
+      ready_ = true;
+      emit changed();
+    });
+  }
+
+  const std::vector<PinnedQuickFilter>& pins() const { return pins_; }
+  bool ready() const { return ready_; }
+  void finish_saving() { save_.waitForFinished(); }
+
+  void update(const std::vector<PinnedQuickFilter>& pins)
+  {
+    pins_ = pins;
+    auto write = [pins] { write_pins(pins); };
+    // Serialize settings writes so a later edit cannot be overwritten by an older one.
+    if (save_.isValid()) {
+      save_ = save_.then(io_thread_pool(), std::move(write));
+    } else {
+      save_ = QtConcurrent::run(io_thread_pool(), std::move(write));
+    }
+    emit changed();
+  }
+
+signals:
+  void changed();
+
+private:
+  std::vector<PinnedQuickFilter> pins_;
+  QFuture<void> save_;
+  bool ready_ = false;
+};
+
+SharedQuickFilterPins& shared_pins()
+{
+  static QPointer<SharedQuickFilterPins> store;
+  if (!store) {
+    store = new SharedQuickFilterPins(QCoreApplication::instance());
+  }
+  return *store;
 }
 
 } // namespace
@@ -557,8 +656,19 @@ QuickFilterBar::QuickFilterBar(QWidget* parent)
   connect(pin_btn_, &QToolButton::clicked, this, &QuickFilterBar::pin_current_requested);
   strip_layout_->addWidget(pin_btn_);
 
-  load_pins();
-  relayout_height();
+  auto& pins = shared_pins();
+  const auto sync_pins = [this, &pins] {
+    pins_ = pins.pins();
+    pin_btn_->setEnabled(pins.ready());
+    rebuild_buttons();
+  };
+  connect(&pins, &SharedQuickFilterPins::changed, this, sync_pins);
+  sync_pins();
+}
+
+void QuickFilterBar::finish_saving_pins()
+{
+  shared_pins().finish_saving();
 }
 
 void QuickFilterBar::set_current_directory(const QString& path)
@@ -798,7 +908,7 @@ void QuickFilterBar::set_active_expression(const QString& expr)
 void QuickFilterBar::pin_expression(const QString& expr, const QString& label)
 {
   const QString e = expr.trimmed();
-  if (e.isEmpty()) {
+  if (e.isEmpty() || !pin_btn_->isEnabled()) {
     return;
   }
   for (const auto& p : pins_) {
@@ -816,7 +926,6 @@ void QuickFilterBar::pin_expression(const QString& expr, const QString& label)
   }
   pins_.push_back(std::move(pin));
   save_pins();
-  rebuild_buttons();
 }
 
 bool QuickFilterBar::pin_visible(const PinnedQuickFilter& pin) const
@@ -858,6 +967,7 @@ void QuickFilterBar::clear_buttons()
     }
     QWidget* w = item->widget();
     if (w != nullptr && w != pin_btn_) {
+      w->hide();
       w->deleteLater();
     }
     delete item;
@@ -1179,7 +1289,6 @@ void QuickFilterBar::edit_pin_expression(int pin_index)
   }
   pin.expression = expr;
   save_pins();
-  rebuild_buttons();
   if (active_ == old_expr) {
     emit filter_requested(expr);
   }
@@ -1200,7 +1309,6 @@ void QuickFilterBar::edit_pin_label(int pin_index)
   }
   pin.label = text.trimmed();
   save_pins();
-  rebuild_buttons();
 }
 
 void QuickFilterBar::edit_pin_directories(int pin_index)
@@ -1253,7 +1361,6 @@ void QuickFilterBar::edit_pin_directories(int pin_index)
   }
   pin.directories = normalize_dir_list(QStringList{edit->text()});
   save_pins();
-  rebuild_buttons();
 }
 
 void QuickFilterBar::set_pin_scope(int pin_index, QuickFilterScope scope)
@@ -1269,7 +1376,6 @@ void QuickFilterBar::set_pin_scope(int pin_index, QuickFilterScope scope)
     pin.directories = {current_directory_};
   }
   save_pins();
-  rebuild_buttons();
 }
 
 void QuickFilterBar::remove_pin(int pin_index)
@@ -1283,7 +1389,6 @@ void QuickFilterBar::remove_pin(int pin_index)
   if (active_ == expr) {
     emit filter_requested(QString());
   }
-  rebuild_buttons();
 }
 
 void QuickFilterBar::rebuild_buttons()
@@ -1343,47 +1448,10 @@ void QuickFilterBar::rebuild_buttons()
   QTimer::singleShot(0, this, [this]() { relayout_height(); });
 }
 
-void QuickFilterBar::load_pins()
+void QuickFilterBar::save_pins()
 {
-  pins_.clear();
-  QSettings settings(pins_settings_path(), QSettings::IniFormat);
-  const int n = settings.beginReadArray(QStringLiteral("pins"));
-  for (int i = 0; i < n; ++i) {
-    settings.setArrayIndex(i);
-    PinnedQuickFilter pin;
-    pin.expression = settings.value(QStringLiteral("expression")).toString().trimmed();
-    if (pin.expression.isEmpty()) {
-      continue;
-    }
-    pin.label = settings.value(QStringLiteral("label")).toString();
-    pin.scope = scope_from_string(settings.value(QStringLiteral("scope")).toString());
-    pin.directories =
-        normalize_dir_list(settings.value(QStringLiteral("directories")).toStringList());
-    pins_.push_back(std::move(pin));
-  }
-  settings.endArray();
+  shared_pins().update(pins_);
 }
-
-void QuickFilterBar::save_pins() const
-{
-  const QString path = pins_settings_path();
-  const QString dir = QFileInfo(path).absolutePath();
-  QDir().mkpath(dir);
-  QSettings settings(path, QSettings::IniFormat);
-  settings.remove(QStringLiteral("pins"));
-  settings.beginWriteArray(QStringLiteral("pins"), static_cast<int>(pins_.size()));
-  for (int i = 0; i < static_cast<int>(pins_.size()); ++i) {
-    settings.setArrayIndex(i);
-    const auto& pin = pins_[static_cast<std::size_t>(i)];
-    settings.setValue(QStringLiteral("expression"), pin.expression);
-    settings.setValue(QStringLiteral("label"), pin.label);
-    settings.setValue(QStringLiteral("scope"), scope_to_string(pin.scope));
-    settings.setValue(QStringLiteral("directories"), pin.directories);
-  }
-  settings.endArray();
-  settings.sync();
-}
-
 
 int QuickFilterBar::heightForWidth(int width) const
 {
@@ -1439,3 +1507,5 @@ void QuickFilterBar::resizeEvent(QResizeEvent* event)
 }
 
 } // namespace dirtoo::app
+
+#include "quick_filter_bar.moc"

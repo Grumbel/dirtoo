@@ -14,6 +14,7 @@
 #include "graphics_file_view.hpp"
 #include "mime_util.hpp"
 #include "opened_files_store.hpp"
+#include "quick_filter_bar.hpp"
 #include "thumbnail_coordinator.hpp"
 #include "treemap_view.hpp"
 
@@ -110,7 +111,18 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
           &FileListModel::refresh_opened_roles);
   views_.stack->setAccessibleName(tr("Left directory"));
   column->addWidget(views_.stack, 1);
+  quick_filter_bar_ = new QuickFilterBar(this);
+  column->addWidget(quick_filter_bar_);
+  connect(quick_filter_bar_, &QuickFilterBar::filter_requested, this, [this](const QString& expr) {
+    filter_chrome_.set_filter_visible(true);
+    filter_chrome_.set_filter_text(expr);
+  });
+  connect(quick_filter_bar_, &QuickFilterBar::pin_current_requested, this, [this] {
+    quick_filter_bar_->pin_expression(filter_chrome_.filter_text());
+  });
   column->addWidget(filter_chrome_.create_filter_row(this));
+  connect(&filter_chrome_, &FilterSearchChrome::filter_text_changed,
+          quick_filter_bar_, &QuickFilterBar::set_active_expression);
   filter_chrome_.filter_edit()->setObjectName(QStringLiteral("left_filter_edit"));
   connect(filter_chrome_.filter_edit(), &QLineEdit::returnPressed,
           this, &DirectoryPane::focus_view);
@@ -385,6 +397,8 @@ void DirectoryPane::display(const fs::Location& location)
   }
 
   displayed_ = directory;
+  quick_filter_bar_->set_current_directory(
+      directory.empty() ? QString{} : QString::fromStdString(directory.as_path().string()));
   location_chrome_.set_location(directory);
   emit directory_changed();
   ++generation_;

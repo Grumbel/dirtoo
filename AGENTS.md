@@ -66,7 +66,8 @@ Out of scope: archive write, remote VFS.
 
 - **Pane filters:** `DirectoryPane` owns the left filter expression and applies
   it through `FilterWorker` off the GUI thread. Ctrl+K focuses the active pane’s
-  filter.
+  filter. Both panes share pinned QuickFilter settings and use their own
+  directory and expression for chip visibility and selection.
 - **Filter predicates** are split into
   `libs/dirtoo-filter/src/predicates_{name,media,fuzzy,meta,content,set,tag,misc}.cpp`
   with shared helpers in `predicates_detail.hpp`. Do not reintroduce a
