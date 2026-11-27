@@ -140,7 +140,11 @@ void MainWindow::setup_central_ui()
   connect(&location_chrome_, &LocationChrome::path_entered, this, &MainWindow::on_location_entered);
   connect(&location_chrome_, &LocationChrome::urls_dropped, this, &MainWindow::on_breadcrumb_drop);
   connect(&location_chrome_, &LocationChrome::query_indicator_activated, this,
-          &MainWindow::on_focus_filter);
+          [this] {
+            show_filter_act_->setChecked(true);
+            filter_search_.set_filter_visible(true);
+            filter_search_.focus_filter(Qt::ShortcutFocusReason);
+          });
   connect(&location_chrome_, &LocationChrome::bookmark_clicked, this,
           &MainWindow::on_toggle_bookmark);
   layout->addWidget(location_stack_host_);
@@ -302,6 +306,8 @@ void MainWindow::setup_central_ui()
       update_history_actions();
     }
   });
+  connect(directory_pane_, &DirectoryPane::filter_help_requested,
+          this, &MainWindow::on_show_filter_help);
   connect(directory_pane_, &DirectoryPane::file_activated, this, &MainWindow::activate_file);
   connect(directory_pane_, &DirectoryPane::context_menu_requested,
           this, &MainWindow::show_left_context_menu);

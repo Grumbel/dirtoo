@@ -9,6 +9,7 @@
 #include "file_item_delegate.hpp"
 #include "file_list_model.hpp"
 #include "file_views.hpp"
+#include "filter_worker.hpp"
 #include "fs_tree_scan_worker.hpp"
 #include "graphics_file_view.hpp"
 #include "mime_util.hpp"
@@ -109,6 +110,24 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
           &FileListModel::refresh_opened_roles);
   views_.stack->setAccessibleName(tr("Left directory"));
   column->addWidget(views_.stack, 1);
+  column->addWidget(filter_chrome_.create_filter_row(this));
+  filter_chrome_.filter_edit()->setObjectName(QStringLiteral("left_filter_edit"));
+  connect(filter_chrome_.filter_edit(), &QLineEdit::returnPressed,
+          this, &DirectoryPane::focus_view);
+  connect(&filter_chrome_, &FilterSearchChrome::help_requested,
+          this, &DirectoryPane::filter_help_requested);
+  filter_timer_.setSingleShot(true);
+  filter_timer_.setInterval(180);
+  connect(&filter_timer_, &QTimer::timeout, this, &DirectoryPane::apply_filter);
+  connect(&filter_chrome_, &FilterSearchChrome::filter_text_changed,
+          this, [this](const QString& text) {
+            if (text.isEmpty()) {
+              apply_filter();
+            } else {
+              ++filter_revision_;
+              filter_timer_.start();
+            }
+          });
   views_.apply_zoom(view_mode_, zoom_, model_, icon_padding_, icon_spacing_);
 
   thumbnail_timer_ = new QTimer(this);
@@ -249,16 +268,74 @@ void DirectoryPane::set_show_hidden(bool show)
 {
   if (show_hidden_ != show) {
     show_hidden_ = show;
-    collection_.set_show_hidden(show);
-    model_->refresh();
+    collection_.set_show_hidden(show, false);
+    apply_filter();
     refresh_treemap();
-    thumbnail_timer_->start();
   }
 }
 
 void DirectoryPane::focus_view()
 {
   views_.stack->currentWidget()->setFocus(Qt::OtherFocusReason);
+}
+
+void DirectoryPane::set_filter_visible(bool visible)
+{
+  filter_chrome_.set_filter_visible(visible);
+}
+
+void DirectoryPane::focus_filter()
+{
+  filter_chrome_.set_filter_visible(true);
+  filter_chrome_.focus_filter(Qt::ShortcutFocusReason);
+}
+
+void DirectoryPane::clear_filter()
+{
+  if (!filter_chrome_.filter_text().isEmpty()) {
+    filter_chrome_.clear_filter();
+  } else if (filter_chrome_.filter_edit()->hasFocus()) {
+    focus_view();
+  }
+}
+
+void DirectoryPane::apply_filter()
+{
+  filter_timer_.stop();
+  const auto revision = ++filter_revision_;
+  const auto expression = filter_chrome_.filter_text();
+  if (expression.isEmpty()) {
+    collection_.clear_filter();
+    model_->refresh();
+    thumbnail_timer_->start();
+    return;
+  }
+  if (filtering_ || collection_.items().empty()) {
+    return;
+  }
+
+  filtering_ = true;
+  run_io(this, [items = collection_.items(), expression, show_hidden = show_hidden_]() mutable {
+    FilterWorker worker;
+    std::vector<fs::FileInfo> visible;
+    QObject::connect(&worker, &FilterWorker::filtered, &worker,
+                     [&visible](quint64, std::vector<fs::FileInfo> files, bool) {
+                       visible = std::move(files);
+                     }, Qt::DirectConnection);
+    worker.filter_items(std::move(items), expression, show_hidden, collection::GroupMode::None, 0);
+    return visible;
+  }, [this, revision](std::vector<fs::FileInfo> visible) {
+    filtering_ = false;
+    if (revision != filter_revision_) {
+      if (!filter_timer_.isActive() && !filter_chrome_.filter_text().isEmpty()) {
+        apply_filter();
+      }
+      return;
+    }
+    collection_.replace_visible(std::move(visible));
+    model_->refresh();
+    thumbnail_timer_->start();
+  });
 }
 
 void DirectoryPane::select_all()
@@ -311,6 +388,7 @@ void DirectoryPane::display(const fs::Location& location)
   location_chrome_.set_location(directory);
   emit directory_changed();
   ++generation_;
+  ++filter_revision_;
   collection_.clear();
   model_->refresh();
   views_.treemap->clear();
@@ -353,6 +431,9 @@ void DirectoryPane::start_load()
            status_->setText(listing.error);
            status_->setVisible(!listing.error.isEmpty());
            collection_.set_items_unsorted(std::move(listing.files));
+           if (!filter_chrome_.filter_text().isEmpty()) {
+             apply_filter();
+           }
            model_->refresh();
            thumbnail_timer_->start();
          });

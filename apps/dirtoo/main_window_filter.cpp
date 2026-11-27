@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "main_window_common.hpp"
+#include "directory_pane.hpp"
 #include <QTimer>
 #include "set_membership.hpp"
 #include <vector>
@@ -260,7 +261,11 @@ void MainWindow::on_focus_filter()
   } else {
     filter_search_.set_filter_visible(true);
   }
-  filter_search_.focus_filter(Qt::ShortcutFocusReason);
+  if (left_pane_active_) {
+    directory_pane_->focus_filter();
+  } else {
+    filter_search_.focus_filter(Qt::ShortcutFocusReason);
+  }
 }
 
 
@@ -454,6 +459,10 @@ void MainWindow::on_clear_filter()
     } else if (QAbstractItemView* view = current_view()) {
       view->setFocus(Qt::OtherFocusReason);
     }
+    return;
+  }
+  if (left_pane_active_) {
+    directory_pane_->clear_filter();
     return;
   }
   const bool search_visible =

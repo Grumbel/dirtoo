@@ -6,17 +6,18 @@
 #include "dirtoo/fs/file_info.hpp"
 #include "navigation_history.hpp"
 #include "location_chrome.hpp"
+#include "filter_search_chrome.hpp"
 #include "view_zoom.hpp"
 #include "file_view_stack.hpp"
 #include "dirtoo/collection/file_collection.hpp"
 
 #include <QModelIndex>
+#include <QTimer>
 #include <QWidget>
 
 #include <functional>
 
 class QLabel;
-class QTimer;
 
 namespace dirtoo::app {
 
@@ -38,6 +39,9 @@ public:
   void set_show_hidden(bool show);
   void refresh();
   void focus_view();
+  void set_filter_visible(bool visible);
+  void focus_filter();
+  void clear_filter();
   void select_all();
   [[nodiscard]] ViewMode view_mode() const noexcept { return view_mode_; }
   void set_view_mode(ViewMode mode);
@@ -55,6 +59,7 @@ public:
 signals:
   void layout_changed(PaneLayout layout);
   void directory_changed();
+  void filter_help_requested();
   void context_menu_requested(const QPoint& global_pos, const fs::Location& location,
                               const std::vector<fs::FileInfo>& selection);
   void tag_chip_menu_requested(const QString& tag, const QPoint& global_pos,
@@ -68,6 +73,7 @@ private:
   void navigate(const fs::Location& location);
   void display(const fs::Location& location);
   void start_load();
+  void apply_filter();
   void resolve_location_input(std::function<fs::Location()> resolve);
   void activate(const QModelIndex& index, bool directory_only);
   void refresh_treemap();
@@ -83,6 +89,10 @@ private:
   bool show_hidden_ = false;
 
   LocationChrome location_chrome_{this};
+  FilterSearchChrome filter_chrome_{this};
+  QTimer filter_timer_;
+  quint64 filter_revision_ = 0;
+  bool filtering_ = false;
   QLabel* status_ = nullptr;
   collection::FileCollection collection_;
   FileListModel* model_ = nullptr;

@@ -88,17 +88,27 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   REQUIRE(address);
   REQUIRE(pane.location_chrome().buttons());
 
-  const auto wait_for_row = [&](const QString& name) {
+  const auto wait_for = [](const auto& condition) {
     QElapsedTimer timer;
     timer.start();
-    const auto loaded = [&] {
-      return list->model()->rowCount() == 1 && list->model()->index(0, 0).data().toString() == name;
-    };
-    while (!loaded() && timer.elapsed() < 5000) {
+    while (!condition() && timer.elapsed() < 5000) {
       QApplication::processEvents();
       QThread::msleep(1);
     }
-    REQUIRE(loaded());
+    REQUIRE(condition());
+  };
+  const auto wait_for_row = [&](const QString& name) {
+    wait_for([&] {
+      return list->model()->rowCount() == 1 && list->model()->index(0, 0).data().toString() == name;
+    });
+  };
+  auto* filter = pane.findChild<QLineEdit*>(QStringLiteral("left_filter_edit"));
+  REQUIRE(filter);
+  const auto check_filter = [&] {
+    filter->setText(QStringLiteral("*.png"));
+    wait_for([&] { return list->model()->rowCount() == 0; });
+    pane.clear_filter();
+    wait_for_row(QStringLiteral("child"));
   };
 
   int menu_requests = 0;
@@ -134,6 +144,7 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
 
   pane.set_layout(PaneLayout::Trail, right, left);
   wait_for_row(QStringLiteral("child"));
+  check_filter();
   auto* detail = pane.findChild<QTreeView*>();
   REQUIRE(detail);
   source.detail->setColumnHidden(1, true);
@@ -221,5 +232,6 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   CHECK(pane.location() == left);
   CHECK(pane.history().can_go_back());
   wait_for_row(QStringLiteral("child"));
+  check_filter();
   CHECK_FALSE(list->model()->index(0, 0).data(dirtoo::app::IsTrailTargetRole).toBool());
 }

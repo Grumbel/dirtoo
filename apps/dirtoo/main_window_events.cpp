@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "main_window_common.hpp"
+#include "directory_pane.hpp"
 #include "filter_history.hpp"
 
 #include <QApplication>
@@ -168,7 +169,10 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* event)
   // focus target is settled (help button in the filter row must not hide).
   if (obj == filter_search_.filter_edit() && event->type() == QEvent::FocusOut) {
     QTimer::singleShot(0, this, [this] {
-      if (filter_search_.filter_edit() == nullptr || filter_pinned_) {
+      // Split layouts share the visibility action. Keep both rows available
+      // when switching focus between panes.
+      if (filter_search_.filter_edit() == nullptr || filter_pinned_
+          || directory_pane_->layout_mode() != PaneLayout::Single) {
         return;
       }
       if (QWidget* focus = QApplication::focusWidget()) {
