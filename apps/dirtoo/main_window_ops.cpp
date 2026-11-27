@@ -4,6 +4,7 @@
 #include "main_window_common.hpp"
 
 #include "clipboard.hpp"
+#include "directory_pane.hpp"
 #include "path_display.hpp"
 #include "mutation_support.hpp"
 #include "conflict_dialog.hpp"
@@ -105,7 +106,14 @@ void run_mutation(MainWindow* window, const QString& activity, Work&& work, Done
 
 void MainWindow::set_clipboard(ClipboardMode mode)
 {
-  const auto selected = selected_fileinfos();
+  set_clipboard(mode, selected_fileinfos());
+}
+
+void MainWindow::set_clipboard(ClipboardMode mode, const std::vector<fs::FileInfo>& selected)
+{
+  if (mode == ClipboardMode::Cut && !ensure_mutations_allowed()) {
+    return;
+  }
   if (selected.empty()) {
     set_status(QStringLiteral("Nothing selected"));
     return;
@@ -162,20 +170,21 @@ void MainWindow::on_toggle_read_only(bool checked)
 
 void MainWindow::on_cut()
 {
-  if (!ensure_mutations_allowed()) {
-    return;
-  }
-
   set_clipboard(ClipboardMode::Cut);
 }
 
 void MainWindow::on_paste()
 {
+  paste_at(location_);
+}
+
+void MainWindow::paste_at(const fs::Location& directory)
+{
   if (!ensure_mutations_allowed()) {
     return;
   }
 
-  if (!location_allows_filesystem_mutations(location_)) {
+  if (!location_allows_filesystem_mutations(directory)) {
     set_status(QStringLiteral("Read-only: cannot modify this location"));
     return;
   }
@@ -191,24 +200,29 @@ void MainWindow::on_paste()
   }
 
   if (payload.mode == ClipboardMode::Link) {
-    on_paste_link();
+    paste_link_at(directory);
     return;
   }
 
   TransferRequest req;
   req.mode = payload.mode;
-  req.destination_directory = location_.as_path();
+  req.destination_directory = directory.as_path();
   req.sources = payload.paths;
   start_transfer(req);
 }
 
 void MainWindow::on_paste_link()
 {
+  paste_link_at(location_);
+}
+
+void MainWindow::paste_link_at(const fs::Location& directory)
+{
   if (!ensure_mutations_allowed()) {
     return;
   }
 
-  if (!location_allows_filesystem_mutations(location_)) {
+  if (!location_allows_filesystem_mutations(directory)) {
     set_status(QStringLiteral("Read-only: cannot modify this location"));
     return;
   }
@@ -218,7 +232,7 @@ void MainWindow::on_paste_link()
     set_status(QStringLiteral("Clipboard has no files"));
     return;
   }
-  const auto dest_dir = location_.as_path();
+  const auto dest_dir = directory.as_path();
   const auto sources = payload.paths;
   set_status(QStringLiteral("Linking %1 item(s)…").arg(sources.size()));
   run_mutation(
@@ -247,17 +261,22 @@ void MainWindow::on_paste_link()
         self->set_status(QStringLiteral("Linked %1 (%2 failed)")
                              .arg(ok)
                              .arg(static_cast<int>(r.steps.size()) - ok));
-        self->on_directory_changed();
+        self->refresh_after_mutation();
       });
 }
 
 void MainWindow::on_mkdir()
 {
+  create_directory_at(location_);
+}
+
+void MainWindow::create_directory_at(const fs::Location& directory)
+{
   if (!ensure_mutations_allowed()) {
     return;
   }
 
-  if (!location_allows_filesystem_mutations(location_)) {
+  if (!location_allows_filesystem_mutations(directory)) {
     set_status(QStringLiteral("Read-only: cannot modify this location"));
     return;
   }
@@ -270,7 +289,7 @@ void MainWindow::on_mkdir()
     return;
   }
   const QString name = *name_opt;
-  const auto dest = location_.as_path() / name.toStdString();
+  const auto dest = directory.as_path() / name.toStdString();
 
   // Phase 1: create unless the name is taken (then report the clash).
   run_mutation(
@@ -340,11 +359,16 @@ void MainWindow::on_mkdir()
 
 void MainWindow::on_create_file()
 {
+  create_file_at(location_);
+}
+
+void MainWindow::create_file_at(const fs::Location& directory)
+{
   if (!ensure_mutations_allowed()) {
     return;
   }
 
-  if (!location_allows_filesystem_mutations(location_)) {
+  if (!location_allows_filesystem_mutations(directory)) {
     set_status(QStringLiteral("Read-only: cannot modify this location"));
     return;
   }
@@ -356,7 +380,7 @@ void MainWindow::on_create_file()
   if (!name_opt || name_opt->isEmpty()) {
     return;
   }
-  const auto desired = location_.as_path() / name_opt->toStdString();
+  const auto desired = directory.as_path() / name_opt->toStdString();
   run_mutation(
       this, QStringLiteral("Creating file…"),
       [desired] {
@@ -401,15 +425,20 @@ void MainWindow::on_swap_names()
 
 void MainWindow::on_rename_selected()
 {
+  rename_items(location_, selected_fileinfos());
+}
+
+void MainWindow::rename_items(const fs::Location& directory,
+                             const std::vector<fs::FileInfo>& selected)
+{
   if (!ensure_mutations_allowed()) {
     return;
   }
-  if (!location_allows_filesystem_mutations(location_)) {
+  if (!location_allows_filesystem_mutations(directory)) {
     set_status(QStringLiteral("Read-only: cannot modify this location"));
     return;
   }
 
-  const auto selected = selected_fileinfos();
   if (selected.size() != 1) {
     set_status(QStringLiteral("Select exactly one item to rename"));
     return;
@@ -469,16 +498,21 @@ void MainWindow::on_rename_selected()
 
 void MainWindow::on_delete_selected()
 {
+  trash_items(location_, selected_fileinfos());
+}
+
+void MainWindow::trash_items(const fs::Location& directory,
+                             const std::vector<fs::FileInfo>& selected)
+{
   // "Delete" moves to the trash (freedesktop.org Trash spec): reversible, so
   // no confirmation. Shift+Delete / "Delete Permanently…" is on_delete_permanently().
   if (!ensure_mutations_allowed()) {
     return;
   }
-  if (!location_allows_filesystem_mutations(location_)) {
+  if (!location_allows_filesystem_mutations(directory)) {
     set_status(QStringLiteral("Read-only: cannot modify this location"));
     return;
   }
-  const auto selected = selected_fileinfos();
   if (selected.empty()) {
     return;
   }
@@ -517,7 +551,7 @@ void MainWindow::on_delete_selected()
             }
           }
         }
-        self->on_directory_changed();
+        self->refresh_after_mutation();
         if (failed.empty()) {
           self->set_status(QStringLiteral("Moved %1 item(s) to the trash").arg(paths.size()));
           return;
@@ -538,14 +572,19 @@ void MainWindow::on_delete_selected()
 
 void MainWindow::on_delete_permanently()
 {
+  delete_items(location_, selected_fileinfos());
+}
+
+void MainWindow::delete_items(const fs::Location& directory,
+                             const std::vector<fs::FileInfo>& selected)
+{
   if (!ensure_mutations_allowed()) {
     return;
   }
-  if (!location_allows_filesystem_mutations(location_)) {
+  if (!location_allows_filesystem_mutations(directory)) {
     set_status(QStringLiteral("Read-only: cannot modify this location"));
     return;
   }
-  const auto selected = selected_fileinfos();
   if (selected.empty()) {
     return;
   }
@@ -595,7 +634,13 @@ void MainWindow::finish_simple_mutation(const QString& title, const QString& err
   if (!error.isEmpty()) {
     QMessageBox::warning(this, title, error);
   }
+  refresh_after_mutation();
+}
+
+void MainWindow::refresh_after_mutation()
+{
   on_directory_changed();
+  directory_pane_->refresh();
 }
 
 } // namespace dirtoo::app

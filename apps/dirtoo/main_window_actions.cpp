@@ -147,7 +147,7 @@ std::vector<fs::FileInfo> MainWindow::selected_fileinfos() const
   if (model_ == nullptr) {
     return {};
   }
-  if (view_mode_ == ViewMode::Icons && graphics_view_ != nullptr) {
+  if ((view_mode_ == ViewMode::Icons || view_mode_ == ViewMode::RelativeIcons) && graphics_view_ != nullptr) {
     std::vector<fs::FileInfo> out;
     for (int row : graphics_view_->selected_rows()) {
       if (const auto* fi = model_->file_at(row)) {
@@ -612,31 +612,31 @@ void MainWindow::on_toggle_opened_state(bool checked)
 
 void MainWindow::on_mark_selection_opened()
 {
-  std::vector<std::filesystem::path> paths;
-  for (const auto& fi : selected_fileinfos()) {
-    paths.push_back(fi.path());
-  }
-  if (paths.empty()) {
-    return;
-  }
-  opened_files_store().mark_opened(paths);
-  set_status(QStringLiteral("Marked %1 file(s) as opened").arg(paths.size()));
+  mark_items_opened(selected_fileinfos(), true);
 }
 
 void MainWindow::on_mark_selection_unopened()
 {
+  mark_items_opened(selected_fileinfos(), false);
+}
+
+void MainWindow::mark_items_opened(const std::vector<fs::FileInfo>& selected, bool opened)
+{
   std::vector<std::filesystem::path> paths;
-  for (const auto& fi : selected_fileinfos()) {
+  for (const auto& fi : selected) {
     paths.push_back(fi.path());
   }
   if (paths.empty()) {
     return;
   }
-  opened_files_store().mark_unopened(paths);
-  set_status(QStringLiteral("Marked %1 file(s) as unopened").arg(paths.size()));
+  if (opened) {
+    opened_files_store().mark_opened(paths);
+    set_status(QStringLiteral("Marked %1 file(s) as opened").arg(paths.size()));
+  } else {
+    opened_files_store().mark_unopened(paths);
+    set_status(QStringLiteral("Marked %1 file(s) as unopened").arg(paths.size()));
+  }
 }
-
-
 
 void MainWindow::on_compute_folder_sizes()
 {

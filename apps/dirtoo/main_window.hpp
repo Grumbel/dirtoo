@@ -145,6 +145,8 @@ private slots:
   void on_paste_link();
   void on_item_activated(const QModelIndex& index);
   void on_context_menu(const QPoint& pos);
+  void show_left_context_menu(const QPoint& global_pos, fs::Location location,
+                              const std::vector<fs::FileInfo>& selection);
   void on_mkdir();
   void on_create_file();
   void on_swap_names();
@@ -294,6 +296,17 @@ private:
   /// Show/hide the status-bar busy indicator and set its tooltip.
   void update_busy_indicator(const QString& activity = {});
   void set_clipboard(ClipboardMode mode);
+  void set_clipboard(ClipboardMode mode, const std::vector<fs::FileInfo>& selected);
+  void paste_at(const fs::Location& directory);
+  void paste_link_at(const fs::Location& directory);
+  void create_directory_at(const fs::Location& directory);
+  void create_file_at(const fs::Location& directory);
+  void rename_items(const fs::Location& directory, const std::vector<fs::FileInfo>& selected);
+  void trash_items(const fs::Location& directory, const std::vector<fs::FileInfo>& selected);
+  void delete_items(const fs::Location& directory, const std::vector<fs::FileInfo>& selected);
+  void show_checksums(const std::vector<fs::FileInfo>& selected);
+  void mark_items_opened(const std::vector<fs::FileInfo>& selected, bool opened);
+  void refresh_after_mutation();
   /// Common tail of an async mutation (main_window_ops.cpp): show @p error
   /// (if any) under @p title and reload the listing.
   void finish_simple_mutation(const QString& title, const QString& error);

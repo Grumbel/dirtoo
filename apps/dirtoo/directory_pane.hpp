@@ -10,6 +10,7 @@
 #include "file_view_stack.hpp"
 #include "dirtoo/collection/file_collection.hpp"
 
+#include <QModelIndex>
 #include <QWidget>
 
 #include <functional>
@@ -37,6 +38,7 @@ public:
   void set_show_hidden(bool show);
   void refresh();
   void focus_view();
+  void select_all();
   [[nodiscard]] ViewMode view_mode() const noexcept { return view_mode_; }
   void set_view_mode(ViewMode mode);
   void zoom_by(int step);
@@ -53,6 +55,10 @@ public:
 signals:
   void layout_changed(PaneLayout layout);
   void directory_changed();
+  void context_menu_requested(const QPoint& global_pos, const fs::Location& location,
+                              const std::vector<fs::FileInfo>& selection);
+  void tag_chip_menu_requested(const QString& tag, const QPoint& global_pos,
+                               const QModelIndex& index);
   void trail_directory_activated(const fs::Location& location);
   void file_activated(const fs::FileInfo& file, const fs::Location& directory);
 
@@ -64,6 +70,7 @@ private:
   void activate(const QModelIndex& index, bool directory_only);
   void refresh_treemap();
   void request_thumbnails();
+  void request_context_menu(const QPoint& global_pos, const QModelIndexList& indexes);
 
   PaneLayout layout_ = PaneLayout::Single;
   NavigationHistory tiled_history_;

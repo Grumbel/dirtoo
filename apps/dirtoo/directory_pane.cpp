@@ -6,6 +6,7 @@
 #include "archive_listing.hpp"
 #include "async_io.hpp"
 #include "directory_load_worker.hpp"
+#include "file_item_delegate.hpp"
 #include "file_list_model.hpp"
 #include "file_views.hpp"
 #include "fs_tree_scan_worker.hpp"
@@ -134,6 +135,44 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
   connect(&location_chrome_, &LocationChrome::path_entered, this, [this](const QString& text) {
     resolve_location_input([input = text.toStdString()] { return fs::Location::from_human(input); });
   });
+  for (auto* view : {static_cast<QAbstractItemView*>(views_.detail),
+                     static_cast<QAbstractItemView*>(views_.list)}) {
+    auto* delegate = static_cast<FileItemDelegate*>(view->itemDelegate());
+    connect(delegate, &FileItemDelegate::tag_chip_menu_requested,
+            this, &DirectoryPane::tag_chip_menu_requested);
+    connect(view, &QWidget::customContextMenuRequested, this, [this, view](const QPoint& pos) {
+      QModelIndexList rows;
+      if (const auto index = view->indexAt(pos); index.isValid()) {
+        auto* selection = view->selectionModel();
+        if (!selection->isSelected(index)) {
+          selection->setCurrentIndex(index,
+              QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        }
+        rows = selection->selectedRows();
+      }
+      view->setFocus(Qt::MouseFocusReason);
+      request_context_menu(view->viewport()->mapToGlobal(pos), rows);
+    });
+  }
+  connect(views_.icons, &GraphicsFileView::context_menu_requested, this,
+          [this](const QPoint& pos, const QModelIndex& index) {
+            QModelIndexList rows;
+            if (index.isValid()) {
+              for (int row : views_.icons->selected_rows()) {
+                rows.push_back(model_->index(row, 0));
+              }
+            }
+            views_.icons->setFocus(Qt::MouseFocusReason);
+            request_context_menu(pos, rows);
+          });
+  connect(views_.icons, &GraphicsFileView::tag_chip_menu_requested,
+          this, &DirectoryPane::tag_chip_menu_requested);
+  views_.treemap->setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(views_.treemap, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+    views_.treemap->setFocus(Qt::MouseFocusReason);
+    request_context_menu(views_.treemap->mapToGlobal(pos), {});
+  });
+
   const auto click = [this](const QModelIndex& index) {
     if (layout_ == PaneLayout::Trail) {
       activate(index, true);
@@ -207,6 +246,31 @@ void DirectoryPane::set_show_hidden(bool show)
 void DirectoryPane::focus_view()
 {
   views_.stack->currentWidget()->setFocus(Qt::OtherFocusReason);
+}
+
+void DirectoryPane::select_all()
+{
+  auto* view = views_.stack->currentWidget();
+  if (view == views_.icons) {
+    views_.icons->select_all();
+  } else if (auto* items = qobject_cast<QAbstractItemView*>(view)) {
+    items->selectAll();
+  }
+}
+
+void DirectoryPane::request_context_menu(const QPoint& global_pos, const QModelIndexList& indexes)
+{
+  if (displayed_.empty()) {
+    return;
+  }
+  std::vector<fs::FileInfo> selected;
+  selected.reserve(indexes.size());
+  for (const auto& index : indexes) {
+    if (const auto* item = model_->file_at(index.row())) {
+      selected.push_back(*item);
+    }
+  }
+  emit context_menu_requested(global_pos, displayed_, selected);
 }
 
 void DirectoryPane::refresh()

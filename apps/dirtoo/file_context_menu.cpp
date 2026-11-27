@@ -4,6 +4,7 @@
 #include "file_context_menu.hpp"
 
 #include "open_with.hpp"
+#include "async_io.hpp"
 #include "theme_icons.hpp"
 
 #include "dirtoo/fs/location.hpp"
@@ -46,10 +47,9 @@ void exec_directory_context_menu(QWidget* parent, const QPoint& global_pos,
   if (cb.show_properties) {
     const auto loc = cb.current_location;
     menu.addAction(theme_icon("document-properties"), QStringLiteral("Properties…"), parent,
-                   [cb, loc] {
-                     std::vector<fs::FileInfo> items;
-                     items.push_back(fs::FileInfo::from_path(loc.as_path()));
-                     cb.show_properties(items);
+                   [parent, loc, show_properties = cb.show_properties] {
+                     run_io(parent, [loc] { return fs::FileInfo::from_path(loc.as_path()); },
+                            [show_properties](fs::FileInfo info) { show_properties({std::move(info)}); });
                    });
   }
   menu.exec(global_pos);
@@ -89,7 +89,7 @@ void exec_item_context_menu(QWidget* parent, const QPoint& global_pos,
                                          ? target
                                          : (primary->path().parent_path() / target).lexically_normal();
     if (primary->symlink_target_is_directory() && cb.open_location) {
-      const fs::Location tloc = fs::Location::from_path(resolved);
+      const fs::Location tloc = fs::Location::from_path_unchecked(resolved);
       menu.addAction(theme_icon("go-jump"), QStringLiteral("Open Link Target"), parent,
                      [cb, tloc] { cb.open_location(tloc); });
       if (cb.open_location_new_window) {
@@ -99,7 +99,7 @@ void exec_item_context_menu(QWidget* parent, const QPoint& global_pos,
       menu.addSeparator();
     } else if (cb.open_location) {
       // File target: open containing directory.
-      const fs::Location parent_loc = fs::Location::from_path(resolved.parent_path());
+      const fs::Location parent_loc = fs::Location::from_path_unchecked(resolved.parent_path());
       menu.addAction(theme_icon("folder"), QStringLiteral("Open Target's Folder"), parent,
                      [cb, parent_loc] { cb.open_location(parent_loc); });
       menu.addSeparator();
@@ -109,8 +109,9 @@ void exec_item_context_menu(QWidget* parent, const QPoint& global_pos,
     const std::filesystem::path archive_path = primary->path();
     if (cb.open_location) {
       menu.addAction(theme_icon("package-x-generic"), QStringLiteral("Open Archive"), parent,
-                     [cb, archive_path] {
-                       cb.open_location(fs::Location::from_archive(archive_path, {}));
+                     [parent, archive_path, open = cb.open_location] {
+                       run_io(parent, [archive_path] { return fs::Location::from_archive(archive_path); },
+                              std::move(open));
                      });
     }
     menu.addSeparator();
@@ -125,9 +126,10 @@ void exec_item_context_menu(QWidget* parent, const QPoint& global_pos,
   menu.addSeparator();
 
   if (primary != nullptr && cb.open_location) {
-    const fs::Location parent_loc = primary->location().parent();
     menu.addAction(theme_icon("folder"), QStringLiteral("Open Containing Folder"), parent,
-                   [cb, parent_loc] { cb.open_location(parent_loc); });
+                   [parent, location = primary->location(), open = cb.open_location] {
+                     run_io(parent, [location] { return location.parent(); }, std::move(open));
+                   });
     menu.addSeparator();
   }
 

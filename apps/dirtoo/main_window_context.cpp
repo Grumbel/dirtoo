@@ -4,6 +4,8 @@
 #include "main_window_common.hpp"
 
 #include "file_context_menu.hpp"
+#include "directory_pane.hpp"
+#include "mutation_support.hpp"
 #include "tag_paint.hpp"
 #include "clipboard.hpp"
 #include "properties_dialog.hpp"
@@ -17,7 +19,7 @@ namespace dirtoo::app {
 void MainWindow::on_context_menu(const QPoint& pos)
 {
   auto* view = current_view();
-  const bool graphics = (view_mode_ == ViewMode::Icons && graphics_view_ != nullptr);
+  const bool graphics = ((view_mode_ == ViewMode::Icons || view_mode_ == ViewMode::RelativeIcons) && graphics_view_ != nullptr);
   if (view == nullptr && !graphics) {
     return;
   }
@@ -40,7 +42,7 @@ void MainWindow::on_context_menu(const QPoint& pos)
       }
     }
   } else if (view != nullptr && view->selectionModel() != nullptr) {
-    const QPoint vp = view->viewport()->mapFrom(view, pos);
+    const QPoint vp = pos;
     under = view->indexAt(vp);
     if (under.isValid() && !view->selectionModel()->isSelected(under)) {
       view->selectionModel()->select(
@@ -67,10 +69,10 @@ void MainWindow::on_context_menu(const QPoint& pos)
       icon_side = std::max(16, icon_side);
       QRect thumb(0, 0, icon_side, icon_side);
       thumb.moveCenter(QPoint(opt.rect.center().x(), opt.rect.top() + band_h / 2));
-      const QPoint vp = view->viewport()->mapFrom(view, pos);
+      const QPoint vp = pos;
       const QString tag = tag_chip_at(thumb, fi->path(), vp);
       if (!tag.isEmpty()) {
-        show_tag_chip_menu(tag, view->mapToGlobal(pos), under);
+        show_tag_chip_menu(tag, view->viewport()->mapToGlobal(pos), under);
         return;
       }
     }
@@ -157,12 +159,55 @@ void MainWindow::on_context_menu(const QPoint& pos)
     show_properties_dialog(this, items);
   };
 
-  const QPoint global = graphics ? graphics_view_->mapToGlobal(pos)
+  const QPoint global = graphics ? graphics_view_->viewport()->mapToGlobal(pos)
                                  : view->viewport()->mapToGlobal(pos);
   if (!under.isValid()) {
     exec_directory_context_menu(this, global, cb);
   } else {
     exec_item_context_menu(this, global, selected_fileinfos(), cb);
+  }
+}
+
+void MainWindow::show_left_context_menu(const QPoint& global_pos, fs::Location location,
+                                        const std::vector<fs::FileInfo>& selection)
+{
+  FileContextMenuCallbacks cb;
+  cb.current_location = location;
+  if (location_allows_filesystem_mutations(location)) {
+    cb.mkdir = [this, &location] { create_directory_at(location); };
+    cb.create_file = [this, &location] { create_file_at(location); };
+    cb.paste = [this, &location] { paste_at(location); };
+    cb.cut = [this, &selection] { set_clipboard(ClipboardMode::Cut, selection); };
+    cb.delete_selected = [this, &location, &selection] { trash_items(location, selection); };
+    cb.delete_permanently = [this, &location, &selection] { delete_items(location, selection); };
+    cb.rename_selected = [this, &location, &selection] { rename_items(location, selection); };
+    cb.paste_into = [this](const std::filesystem::path& destination) {
+      paste_at(fs::Location::from_path_unchecked(destination));
+    };
+    cb.open_terminal = [this](const std::filesystem::path& dir) {
+      if (!open_in_terminal(dir)) {
+        set_status(QStringLiteral("Could not launch a terminal emulator"));
+      }
+    };
+  }
+  cb.select_all = [this] { directory_pane_->select_all(); };
+  cb.copy = [this, &selection] { set_clipboard(ClipboardMode::Copy, selection); };
+  cb.checksums_selected = [this, &selection] { show_checksums(selection); };
+  cb.tag_selected = [this, &selection] { tag_.tag_files(selection); };
+  cb.mark_opened = [this, &selection] { mark_items_opened(selection, true); };
+  cb.mark_unopened = [this, &selection] { mark_items_opened(selection, false); };
+  cb.open_location = [this](const fs::Location& loc) { directory_pane_->activate_directory(loc); };
+  cb.open_location_new_window = [this](const fs::Location& loc) { open_new_window(loc); };
+  cb.set_status = [this](const QString& text) { set_status(text); };
+  cb.show_properties = [this](const std::vector<fs::FileInfo>& items) {
+    show_properties_dialog(this, items);
+  };
+  cb.properties_selected = [this, &selection] { show_properties_dialog(this, selection); };
+
+  if (selection.empty()) {
+    exec_directory_context_menu(this, global_pos, cb);
+  } else {
+    exec_item_context_menu(this, global_pos, selection, cb);
   }
 }
 

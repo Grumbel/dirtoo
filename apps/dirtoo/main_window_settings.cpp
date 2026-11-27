@@ -312,8 +312,13 @@ void MainWindow::on_preferences()
 
 void MainWindow::on_checksums()
 {
+  show_checksums(selected_fileinfos());
+}
+
+void MainWindow::show_checksums(const std::vector<fs::FileInfo>& selected)
+{
   QStringList paths;
-  for (const auto& fi : selected_fileinfos()) {
+  for (const auto& fi : selected) {
     if (fi.is_regular_file() && !fi.is_synthetic()) {
       paths << QString::fromStdString(fi.path().string());
     }
@@ -373,6 +378,13 @@ void MainWindow::show_tag_chip_menu(const QString& tag_name, const QPoint& globa
       dirtoo::tags::local_tag_name(tag.toStdString()));
   const QString display = local.isEmpty() ? tag : local;
 
+  std::vector<fs::FileInfo> files;
+  if (const auto* model = qobject_cast<const FileListModel*>(index.model())) {
+    if (const auto* file = model->file_at(index.row())) {
+      files.push_back(*file);
+    }
+  }
+
   QMenu menu(this);
   QAction* remove_act = menu.addAction(QStringLiteral("Remove tag \"%1\"").arg(display));
   QAction* filter_act = menu.addAction(QStringLiteral("Filter for tag \"%1\"").arg(display));
@@ -397,16 +409,7 @@ void MainWindow::show_tag_chip_menu(const QString& tag_name, const QPoint& globa
     open_tag_collection(tag);
     return;
   }
-  if (chosen == remove_act) {
-    std::vector<dirtoo::fs::FileInfo> files;
-    if (index.isValid() && model_ != nullptr) {
-      if (const auto* fi = model_->file_at(index.row()); fi != nullptr) {
-        files.push_back(*fi);
-      }
-    }
-    if (files.empty()) {
-      return;
-    }
+  if (chosen == remove_act && !files.empty()) {
     tag_.apply_tags(std::move(files), QStringList{tag}, TagJob::Mode::Remove);
   }
 }

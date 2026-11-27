@@ -76,8 +76,9 @@ on the focused pane in Tiled View. **Trail View** shows the previous
 directory on the left. Click a folder there to open it on the right and
 keep its siblings available. Opening a folder from the right advances the
 trail. The accent line marks the active pane, and view mode and zoom are
-set independently for each pane. File management actions apply to the
-main view on the right. Press **F5** to refresh both panes.
+set independently for each pane. Right-click in either pane for actions on
+its own files or directory. File management shortcuts apply to the main view
+on the right. Press **F5** to refresh both panes.
 
 **Places, bookmarks, and devices** sit in the sidebar. Bookmarks are grouped
 under their own heading. Toggle the current location from the location bar

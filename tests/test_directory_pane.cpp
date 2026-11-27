@@ -12,6 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QLineEdit>
@@ -91,6 +92,16 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
     REQUIRE(loaded());
   };
 
+  int menu_requests = 0;
+  Location menu_location;
+  std::vector<dirtoo::fs::FileInfo> menu_selection;
+  QObject::connect(&pane, &DirectoryPane::context_menu_requested, &pane,
+                   [&](const QPoint&, const Location& location,
+                       const std::vector<dirtoo::fs::FileInfo>& selection) {
+                     ++menu_requests;
+                     menu_location = location;
+                     menu_selection = selection;
+                   });
   Location trail_target;
   QObject::connect(&pane, &DirectoryPane::trail_directory_activated, &pane,
                    [&](const Location& target) { trail_target = target; });
@@ -114,13 +125,23 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
 
   pane.set_layout(PaneLayout::Trail, right, left);
   wait_for_row(QStringLiteral("child"));
-  const auto* detail = pane.findChild<QTreeView*>();
+  auto* detail = pane.findChild<QTreeView*>();
   REQUIRE(detail);
   source.detail->setColumnHidden(1, true);
   pane.sync_view_preferences(source, source_model, 0, 0);
   pane.set_view_mode(dirtoo::app::ViewMode::Detail);
   CHECK(stack->currentWidget() == detail);
   CHECK(detail->isColumnHidden(1));
+  QApplication::processEvents();
+  const auto row = detail->model()->index(0, 0);
+  emit detail->customContextMenuRequested(detail->visualRect(row).center());
+  REQUIRE(menu_requests == 1);
+  REQUIRE(menu_selection.size() == 1);
+  CHECK(menu_selection.front().location() == child);
+  CHECK(menu_location == left);
+  emit detail->customContextMenuRequested(detail->viewport()->rect().bottomLeft());
+  CHECK(menu_requests == 2);
+  CHECK(menu_selection.empty());
 
   auto* icons = pane.findChild<dirtoo::app::GraphicsFileView*>();
   REQUIRE(icons);
@@ -151,6 +172,11 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   QApplication::sendEvent(viewport, &press);
   QApplication::sendEvent(viewport, &release);
   CHECK(trail_target == child);
+  QContextMenuEvent context(QContextMenuEvent::Mouse, tile, global);
+  QApplication::sendEvent(viewport, &context);
+  CHECK(menu_requests == 3);
+  REQUIRE(menu_selection.size() == 1);
+  CHECK(menu_selection.front().location() == child);
   pane.set_view_mode(dirtoo::app::ViewMode::RelativeIcons);
   CHECK(icons->relative_size());
 

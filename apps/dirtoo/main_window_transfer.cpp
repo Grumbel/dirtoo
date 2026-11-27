@@ -209,7 +209,7 @@ void MainWindow::on_transfer_finished(TransferSummary summary)
     operations_history().record(std::move(e));
   }
 
-  on_directory_changed();
+  refresh_after_mutation();
   update_edit_actions();
 }
 
@@ -348,7 +348,7 @@ void MainWindow::begin_transfer_from_urls(const QList<QUrl>& urls, Qt::DropActio
           set_status(QStringLiteral("Linked %1 (%2 failed)")
                          .arg(ok)
                          .arg(static_cast<int>(plan.links.size()) - ok));
-          on_directory_changed();
+          refresh_after_mutation();
           return;
         }
 

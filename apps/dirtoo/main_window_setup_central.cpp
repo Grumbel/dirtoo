@@ -243,7 +243,7 @@ void MainWindow::setup_central_ui()
           &MainWindow::on_group_header_activated);
   connect(graphics_view_, &GraphicsFileView::context_menu_requested, this,
         [this](const QPoint& global_pos, const QModelIndex&) {
-          on_context_menu(graphics_view_->mapFromGlobal(global_pos));
+          on_context_menu(graphics_view_->viewport()->mapFromGlobal(global_pos));
         });
   connect(graphics_view_, &GraphicsFileView::selection_changed, this,
         &MainWindow::on_selection_changed);
@@ -301,6 +301,10 @@ void MainWindow::setup_central_ui()
     }
   });
   connect(directory_pane_, &DirectoryPane::file_activated, this, &MainWindow::activate_file);
+  connect(directory_pane_, &DirectoryPane::context_menu_requested,
+          this, &MainWindow::show_left_context_menu);
+  connect(directory_pane_, &DirectoryPane::tag_chip_menu_requested,
+          this, &MainWindow::show_tag_chip_menu);
   connect(show_hidden_act_, &QAction::toggled, directory_pane_, &DirectoryPane::set_show_hidden);
 
   quick_filter_bar_ = new QuickFilterBar(central);
