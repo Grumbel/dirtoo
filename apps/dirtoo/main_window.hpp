@@ -65,7 +65,6 @@ class QListView;
 class GraphicsFileView;
 class QLabel;
 class QAction;
-class QStackedWidget;
 class QAbstractItemView;
 class QCloseEvent;
 class QStringListModel;
@@ -74,6 +73,8 @@ class QTimer;
 class QToolButton;
 
 namespace dirtoo::app {
+
+class FileViewPages;
 
 class FsTreeScanWorker;
 
@@ -262,6 +263,7 @@ private slots:
   void on_transfer_finished(TransferSummary summary);
 
 private:
+  void dismiss_directory_load();
   void refresh_list();
   /// Snapshot selected paths, refresh, restore selection, scroll priority into view.
   void refresh_list_preserving_selection();
@@ -445,7 +447,7 @@ private:
   QTimer* thumb_viewport_timer_ = nullptr;
   QTimer* thumb_status_timer_ = nullptr;
   int last_thumb_viewport_first_ = -1;
-  QStackedWidget* view_stack_ = nullptr;
+  FileViewPages* view_stack_ = nullptr;
   QTreeView* tree_view_ = nullptr;
   QListView* icon_view_ = nullptr; // List view (and fallback if no Graphics)
   GraphicsFileView* graphics_view_ = nullptr;

@@ -16,6 +16,7 @@
 #include <QContextMenuEvent>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QMouseEvent>
@@ -153,7 +154,19 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
                    [&](const Location& target) { trail_target = target; });
 
   pane.set_layout(PaneLayout::Tiled, left, {});
+  QLabel* loading_path = nullptr;
+  for (auto* label : stack->findChildren<QLabel*>()) {
+    if (label->text() == QString::fromStdString(left.as_path().string())) {
+      loading_path = label;
+      break;
+    }
+  }
+  REQUIRE(loading_path);
+  CHECK(loading_path->isVisibleTo(stack));
+  pane.set_view_mode(dirtoo::app::ViewMode::List);
+  CHECK(loading_path->isVisibleTo(stack));
   wait_for_row(QStringLiteral("child"));
+  CHECK_FALSE(loading_path->isVisibleTo(stack));
   dirtoo::app::FileListModel source_model;
   QWidget source_parent;
   const auto source = dirtoo::app::FileViewStack::create(&source_parent, &source_model);

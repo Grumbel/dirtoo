@@ -302,6 +302,7 @@ void MainWindow::on_search_submitted()
   search_session_.batch.clear();
   search_session_.status_matched = 0;
   search_session_.active = true;
+  dismiss_directory_load();
   // Drop prior-directory thumb state so search hits are not stuck behind
   // Ready/Pending marks (and cancel in-flight D-Bus jobs for the old listing).
   cancel_all_thumbnails();

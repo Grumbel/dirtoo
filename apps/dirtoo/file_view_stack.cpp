@@ -3,6 +3,7 @@
 
 #include "file_view_stack.hpp"
 
+#include "dirtoo/fs/location.hpp"
 #include "file_item_delegate.hpp"
 #include "file_list_model.hpp"
 #include "file_views.hpp"
@@ -11,17 +12,95 @@
 #include "view_zoom.hpp"
 
 #include <QHeaderView>
+#include <QLabel>
+#include <QProgressBar>
+#include <QVBoxLayout>
 #include <QSet>
 
 #include <algorithm>
 #include <numeric>
-#include <QStackedWidget>
 
 namespace dirtoo::app {
 
+FileViewPages::FileViewPages(QWidget* parent)
+  : QStackedWidget(parent),
+    loading_page_(new QWidget(this)),
+    loading_location_(new QLabel(loading_page_)),
+    loading_progress_(new QLabel(loading_page_))
+{
+  loading_page_->setBackgroundRole(QPalette::Base);
+  loading_page_->setAutoFillBackground(true);
+
+  auto* title = new QLabel(tr("Loading…"), loading_page_);
+  auto font = title->font();
+  if (font.pixelSize() > 0) {
+    font.setPixelSize(font.pixelSize() * 3 / 2);
+  } else {
+    font.setPointSizeF(font.pointSizeF() * 1.5);
+  }
+  font.setBold(true);
+  title->setFont(font);
+
+  for (auto* label : {title, loading_location_, loading_progress_}) {
+    label->setAlignment(Qt::AlignCenter);
+    label->setForegroundRole(QPalette::Text);
+  }
+  loading_location_->setTextFormat(Qt::PlainText);
+  loading_location_->setWordWrap(true);
+  loading_location_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+
+  auto* progress = new QProgressBar(loading_page_);
+  progress->setRange(0, 0);
+  progress->setTextVisible(false);
+  progress->setMaximumWidth(200);
+
+  auto* layout = new QVBoxLayout(loading_page_);
+  layout->setContentsMargins(16, 12, 16, 12);
+  layout->setSpacing(8);
+  layout->addStretch();
+  layout->addWidget(title);
+  layout->addWidget(loading_location_);
+  layout->addWidget(progress, 0, Qt::AlignHCenter);
+  layout->addWidget(loading_progress_);
+  layout->addStretch();
+
+  // Keep the selected file view and its focus while the loading page covers it.
+  loading_page_->hide();
+  connect(this, &QStackedWidget::currentChanged, loading_page_, &QWidget::raise);
+}
+
+void FileViewPages::show_loading(const fs::Location& location)
+{
+  loading_location_->setText(QString::fromStdString(
+      location.is_file() ? location.as_path().string()
+                         : location.with_filter_and_search({}, {}).as_url()));
+  loading_progress_->clear();
+  loading_page_->setGeometry(contentsRect());
+  loading_page_->raise();
+  loading_page_->show();
+}
+
+void FileViewPages::set_loading_progress(int entries_seen)
+{
+  if (!loading_page_->isHidden()) {
+    loading_progress_->setText(tr("%1 entries read").arg(entries_seen));
+  }
+}
+
+void FileViewPages::hide_loading()
+{
+  loading_page_->hide();
+}
+
+void FileViewPages::resizeEvent(QResizeEvent* event)
+{
+  QStackedWidget::resizeEvent(event);
+  loading_page_->setGeometry(contentsRect());
+}
+
 FileViewStack FileViewStack::create(QWidget* parent, FileListModel* model)
 {
-  auto* stack = new QStackedWidget(parent);
+  auto* stack = new FileViewPages(parent);
 
   auto* detail = new FileTreeView(stack);
   detail->setModel(model);

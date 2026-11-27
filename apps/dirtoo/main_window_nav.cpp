@@ -49,6 +49,7 @@ void MainWindow::open_location_impl(const fs::Location& location, bool record_hi
   qInfo().noquote() << QStringLiteral("open_location %1 (history=%2)")
                            .arg(QString::fromStdString(location.as_url()))
                            .arg(record_history);
+  dismiss_directory_load();
   stop_search();
   search_session_.active = false;
   search_session_.results.clear();

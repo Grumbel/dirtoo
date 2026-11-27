@@ -29,6 +29,10 @@ it permanently once you’re comfortable.
 
 ## Highlights
 
+**Directory loading** shows the path in the file pane while it opens, including
+when a USB drive is slow to respond. The main pane shows an entry count once
+scanning is underway.
+
 **Filter the current folder** as you type. Expressions can combine globs,
 sizes, media attributes, and tags, for example:
 

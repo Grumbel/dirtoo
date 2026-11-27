@@ -5,13 +5,17 @@
 
 #include "view_mode.hpp"
 
+#include <QStackedWidget>
+
 #include <cstddef>
 #include <vector>
 
+class QLabel;
 class QListView;
-class QStackedWidget;
 class QTreeView;
 class QWidget;
+
+namespace dirtoo::fs { class Location; }
 
 namespace dirtoo::app {
 
@@ -20,9 +24,25 @@ struct ViewZoom;
 class GraphicsFileView;
 class TreemapView;
 
+class FileViewPages : public QStackedWidget {
+public:
+  explicit FileViewPages(QWidget* parent);
+  void show_loading(const fs::Location& location);
+  void set_loading_progress(int entries_seen);
+  void hide_loading();
+
+protected:
+  void resizeEvent(QResizeEvent* event) override;
+
+private:
+  QWidget* loading_page_;
+  QLabel* loading_location_;
+  QLabel* loading_progress_;
+};
+
 /// The same file presentation widgets are used by each directory pane.
 struct FileViewStack {
-  QStackedWidget* stack;
+  FileViewPages* stack;
   QTreeView* detail;
   QListView* list;
   GraphicsFileView* icons;

@@ -6,6 +6,7 @@
 #include "activity_monitor.hpp"
 
 #include "archive_listing.hpp"
+#include "file_view_stack.hpp"
 #include "async_io.hpp"
 #include "tag_paint.hpp"
 #include <QSet>
@@ -56,6 +57,14 @@ void MainWindow::verify_archive_listing_then_reload(bool soft)
         archive_stamp_verified_ = true;
         reload_directory(soft);
       });
+}
+
+void MainWindow::dismiss_directory_load()
+{
+  list_workers_.next_dir_load_generation();
+  view_stack_->hide_loading();
+  ActivityMonitor::instance().clear_task(QStringLiteral("dir-load"));
+  update_busy_indicator({});
 }
 
 void MainWindow::reload_directory(bool soft)
@@ -161,6 +170,7 @@ void MainWindow::reload_directory(bool soft)
   // Hard navigation: clear immediately so the old directory does not linger.
   // Soft (watcher): keep showing the previous listing until the worker finishes.
   if (!soft) {
+    view_stack_->show_loading(location_);
     if (model_ != nullptr) {
       model_->clear_launch_flash();
     }
@@ -173,7 +183,7 @@ void MainWindow::reload_directory(bool soft)
   }
 
   if (list_workers_.dir_load() == nullptr) {
-    ActivityMonitor::instance().clear_task(QStringLiteral("dir-load"));
+    dismiss_directory_load();
     return;
   }
   // Supersede any in-flight listing (especially important when soft refreshes stack up).
@@ -191,6 +201,7 @@ void MainWindow::on_directory_loaded(quint64 generation, std::vector<fs::FileInf
   if (generation != list_workers_.dir_load_generation() || search_session_.active) {
     return;
   }
+  view_stack_->hide_loading();
   ActivityMonitor::instance().clear_task(QStringLiteral("dir-load"));
   update_busy_indicator({});
   if (view_mode_ == ViewMode::Treemap) {
@@ -285,6 +296,7 @@ void MainWindow::on_directory_load_failed(quint64 generation, QString error)
   if (generation != list_workers_.dir_load_generation()) {
     return;
   }
+  view_stack_->hide_loading();
   ActivityMonitor::instance().clear_task(QStringLiteral("dir-load"));
   update_busy_indicator({});
   set_status(error);
@@ -365,6 +377,7 @@ void MainWindow::on_directory_load_progress(quint64 generation, int entries_seen
   if (generation != list_workers_.dir_load_generation()) {
     return;
   }
+  view_stack_->set_loading_progress(entries_seen);
   const QString label = QStringLiteral("Loading… %1 entries").arg(entries_seen);
   set_status(label);
   ActivityMonitor::instance().set_task(QStringLiteral("dir-load"), label, entries_seen, -1);

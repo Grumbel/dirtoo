@@ -454,20 +454,23 @@ void DirectoryPane::display(const fs::Location& location)
   }
   refresh_treemap();
   if (displayed_.empty()) {
+    views_.stack->hide_loading();
     status_->setText(layout_ == PaneLayout::Trail ? tr("No previous directory") : QString{});
     status_->show();
   } else if (!displayed_.is_file() && !displayed_.is_archive()) {
+    views_.stack->hide_loading();
     status_->setText(tr("This location has no directory listing"));
     status_->show();
   } else {
-    status_->setText(tr("Loading…"));
-    status_->show();
     start_load();
   }
 }
 
 void DirectoryPane::start_load()
 {
+  views_.stack->show_loading(displayed_);
+  status_->hide();
+
   // Keep at most one outstanding filesystem read per pane, even when rapidly
   // stepping through history while a directory is slow to respond.
   if (loading_) {
@@ -483,6 +486,7 @@ void DirectoryPane::start_load()
              }
              return;
            }
+           views_.stack->hide_loading();
            status_->setText(listing.error);
            status_->setVisible(!listing.error.isEmpty());
            collection_.set_items_unsorted(std::move(listing.files));

@@ -966,7 +966,8 @@ Keep: `predicates_name/media/fuzzy/meta/content/misc.cpp` and `predicates_detail
       (expanding spacer + read_only_act_ at end of main toolbar)
 - [x] give better indication when IO is busy and doing something in the background
       (status-bar busy_label_ with badge-loading.png + tooltip of current activity;
-       driven by set_status ellipsis/known verbs and transfer_controller_.busy())
+       driven by set_status ellipsis/known verbs and transfer_controller_.busy();
+       foreground directory loads show the destination and progress in the file pane)
 - [x] errors should print something to stdout/stderr, --verbose/--debug should be reserved for noisy messages
       (MessageArea::show_error always qWarning; default g_min_level remains QtWarningMsg)
 - [x] leap search triggers when trying to do keyword search sometimes
