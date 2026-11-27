@@ -24,6 +24,7 @@
 #include <QImage>
 #include <QPixmap>
 #include <QScrollBar>
+#include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QHBoxLayout>
@@ -35,10 +36,31 @@
 #include <algorithm>
 #include <exception>
 #include <expected>
+#include <functional>
 #include <tuple>
+#include <utility>
 
 namespace dirtoo::app {
 namespace {
+
+// Keep Qt's scroll area in charge of scrolling and mirror its slider state
+// in the visible bar outside the view.
+class PaneScrollBar : public QScrollBar {
+public:
+  explicit PaneScrollBar(std::function<void()> sync)
+    : QScrollBar(Qt::Vertical), sync_(std::move(sync))
+  {}
+
+protected:
+  void sliderChange(SliderChange change) override
+  {
+    QScrollBar::sliderChange(change);
+    sync_();
+  }
+
+private:
+  std::function<void()> sync_;
+};
 
 bool is_folder(const fs::FileInfo& file)
 {
@@ -112,7 +134,36 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
   connect(&opened_files_store(), &OpenedFilesStore::store_cleared, model_,
           &FileListModel::refresh_opened_roles);
   views_.stack->setAccessibleName(tr("Left directory"));
-  column->addWidget(views_.stack, 1);
+  auto* view_row = new QHBoxLayout;
+  view_row->setDirection(QBoxLayout::LeftToRight);
+  view_row->setSpacing(0);
+  auto* scroll_bar = new QScrollBar(Qt::Vertical, this);
+  scroll_bar->setAccessibleName(tr("Left directory vertical scrollbar"));
+  scroll_bar->hide();
+  view_row->addWidget(scroll_bar);
+  view_row->addWidget(views_.stack, 1);
+  column->addLayout(view_row, 1);
+  auto sync_scroll_bar = [stack = views_.stack, scroll_bar] {
+    auto* view = qobject_cast<QAbstractScrollArea*>(stack->currentWidget());
+    if (view == nullptr) {
+      scroll_bar->hide();
+      return;
+    }
+    const auto* source = view->verticalScrollBar();
+    const QSignalBlocker blocker(scroll_bar);
+    scroll_bar->setRange(source->minimum(), source->maximum());
+    scroll_bar->setPageStep(source->pageStep());
+    scroll_bar->setSingleStep(source->singleStep());
+    scroll_bar->setValue(source->value());
+    scroll_bar->setVisible(source->minimum() != source->maximum());
+  };
+  connect(views_.stack, &QStackedWidget::currentChanged, scroll_bar, sync_scroll_bar);
+  connect(scroll_bar, &QScrollBar::valueChanged, views_.stack,
+          [stack = views_.stack](int value) {
+            if (auto* view = qobject_cast<QAbstractScrollArea*>(stack->currentWidget())) {
+              view->verticalScrollBar()->setValue(value);
+            }
+          });
   quick_filter_bar_ = new QuickFilterBar(this);
   column->addWidget(quick_filter_bar_);
   connect(quick_filter_bar_, &QuickFilterBar::filter_requested, this, [this](const QString& expr) {
@@ -151,6 +202,12 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
   for (auto* view : {static_cast<QAbstractScrollArea*>(views_.detail),
                      static_cast<QAbstractScrollArea*>(views_.list),
                      static_cast<QAbstractScrollArea*>(views_.icons)}) {
+    view->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    view->setVerticalScrollBar(new PaneScrollBar([stack = views_.stack, view, sync_scroll_bar] {
+      if (stack->currentWidget() == view) {
+        sync_scroll_bar();
+      }
+    }));
     view->setAcceptDrops(false);
     view->viewport()->setAcceptDrops(false);
     view->viewport()->installEventFilter(this);
@@ -159,6 +216,7 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
     connect(view->horizontalScrollBar(), &QScrollBar::valueChanged, thumbnail_timer_,
             [this] { thumbnail_timer_->start(); });
   }
+  sync_scroll_bar();
   connect(views_.stack, &QStackedWidget::currentChanged,
           this, &DirectoryPane::trail_target_geometry_changed);
   connect(views_.icons, &GraphicsFileView::visible_window_changed, thumbnail_timer_,

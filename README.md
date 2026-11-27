@@ -79,7 +79,8 @@ members can be extracted on demand for thumbnails and tagging.
 panes use the same breadcrumb and address bar. Back, Forward, and Up act
 on the focused pane in Tiled View. **Trail View** shows the previous
 directory on the left. Click a folder there to open it on the right and
-keep its siblings available. A right-pointing marker highlights the open
+keep its siblings available. In both layouts, the left pane’s vertical
+scrollbar sits at its left edge. A right-pointing marker highlights the open
 folder’s icon, and an arrow in the wider pane divider lines up with it. Use the
 left location bar to browse a different directory on that side. Opening a
 folder from the right advances the trail. The accent line marks the active pane, and view mode and zoom are

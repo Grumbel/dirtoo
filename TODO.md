@@ -819,6 +819,7 @@ Keep: `predicates_name/media/fuzzy/meta/content/misc.cpp` and `predicates_detail
 ## Bugs and Issues from User Testing
 
 - [x] Add Tiled and Trail layouts for side-by-side directory browsing
+- [x] Place the left pane's vertical scrollbar at its outer edge
 - [x] Mark the right-hand directory in Trail View with an icon overlay and a divider arrow
 - [x] Filter the left listing independently in Tiled and Trail View
 - [x] Show and apply scoped pinned filters in the left pane
