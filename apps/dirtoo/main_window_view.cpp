@@ -1,4 +1,3 @@
-#include <algorithm>
 // SPDX-FileCopyrightText: 2026 Ingo Ruhnke <grumbel@gmail.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -10,6 +9,8 @@
 
 #include "file_item_delegate.hpp"
 #include "app_settings.hpp"
+#include <algorithm>
+
 #include <QHeaderView>
 #include <QStackedWidget>
 
@@ -18,82 +19,13 @@ namespace dirtoo::app {
 void MainWindow::sync_pane_presentation()
 {
   const FileViewStack source{view_stack_, tree_view_, icon_view_, graphics_view_, treemap_view_};
-  directory_pane_->sync_presentation(view_mode_, source, *model_);
+  directory_pane_->sync_view_preferences(source, *model_, icon_cell_padding_, icon_spacing_);
 }
 
 void MainWindow::apply_icon_zoom()
 {
-  if (view_mode_ == ViewMode::List) {
-    // Windows 95 Explorer "List" view: small icon left of filename, columns
-    // filled top-to-bottom then left-to-right.
-    static constexpr int kSmall[] = {16, 24, 32, 48, 64, 96, 128};
-    const int zi = std::clamp(zoom_.list, 0, static_cast<int>(std::size(kSmall)) - 1);
-    const int size = kSmall[zi];
-    icon_view_->setViewMode(QListView::ListMode);
-    icon_view_->setFlow(QListView::TopToBottom);
-    icon_view_->setWrapping(true);
-    icon_view_->setResizeMode(QListView::Adjust);
-    icon_view_->setMovement(QListView::Static);
-    icon_view_->setUniformItemSizes(true);
-    icon_view_->setWordWrap(false);
-    icon_view_->setIconSize(QSize(size, size));
-    icon_view_->setSpacing(2);
-    // Row a little taller than the icon/filename; column wide enough for a name.
-    // Wider columns so long basenames are less often elided in multi-column List.
-    const int row_h = std::max(size, 16) + 8;
-    const int col_w = std::max(size + 12 + 200, 220);
-    icon_view_->setGridSize(QSize(col_w, row_h));
-    if (model_ != nullptr) {
-      // List layout: Decoration left, DisplayRole text to the right (not under icon).
-      model_->set_icon_style(false);
-      model_->set_icon_detail_level(1);
-    }
-    sync_pane_presentation();
-    return;
-  }
-
-  if (view_mode_ == ViewMode::Detail) {
-    static constexpr int kDetail[] = {16, 24, 32, 48, 64, 96, 128};
-    const int zi = std::clamp(zoom_.detail, 0, static_cast<int>(std::size(kDetail)) - 1);
-    const int size = kDetail[zi];
-    if (tree_view_ != nullptr) {
-      tree_view_->setIconSize(QSize(size, size));
-    }
-    sync_pane_presentation();
-    return;
-  }
-
-  const int size = ViewZoom::kIconLevels[std::clamp(zoom_.icons, 0, static_cast<int>(std::size(ViewZoom::kIconLevels)) - 1)];
-  if (view_mode_ == ViewMode::Icons || view_mode_ == ViewMode::RelativeIcons) {
-    icon_view_->setViewMode(QListView::IconMode);
-    icon_view_->setFlow(QListView::LeftToRight);
-    icon_view_->setWrapping(true);
-    icon_view_->setResizeMode(QListView::Adjust);
-    icon_view_->setUniformItemSizes(true);
-  }
-  icon_view_->setIconSize(QSize(size, size));
-  // Match Python IconMode: tile = thumbnail size + 16px per caption line.
-  // Image owns the full tile width; spacing is only the gap *between* tiles.
-  const int text_rows = model_ != nullptr ? model_->icon_text_rows() : 1;
-  constexpr int kLineH = 16;
-  constexpr int kCaptionPad = 4; // top of caption strip under the image
-  const int caption_h = text_rows > 0 ? (kCaptionPad + text_rows * kLineH) : 0;
-  // Optional extra width for long captions only (does not shrink the image band).
-  // Prefer 0 so the square thumb can fill the tile edge-to-edge.
-  const int pad = std::clamp(icon_cell_padding_, 0, 240);
-  const int gap = std::clamp(icon_spacing_, 0, 48);
-  const int cell_w = std::max(size + pad, 48);
-  const int cell_h = size + caption_h;
-  icon_view_->setGridSize(QSize(cell_w, cell_h));
-  icon_view_->setSpacing(gap);
-  if (graphics_view_ != nullptr) {
-    graphics_view_->set_tile_size(QSize(cell_w, cell_h));
-    graphics_view_->set_compact(false);
-    graphics_view_->set_relative_size(view_mode_ == ViewMode::RelativeIcons);
-    graphics_view_->relayout();
-  }
-  const int detail = std::max(16, size / 4);
-  tree_view_->setIconSize(QSize(detail, detail));
+  const FileViewStack views{view_stack_, tree_view_, icon_view_, graphics_view_, treemap_view_};
+  views.apply_zoom(view_mode_, zoom_, model_, icon_cell_padding_, icon_spacing_);
   sync_pane_presentation();
 }
 
@@ -118,6 +50,10 @@ void MainWindow::apply_icon_detail_level()
 
 void MainWindow::on_more_icon_details()
 {
+  if (left_pane_active_) {
+    directory_pane_->change_caption_detail(1);
+    return;
+  }
   if (model_ == nullptr) {
     return;
   }
@@ -128,6 +64,10 @@ void MainWindow::on_more_icon_details()
 
 void MainWindow::on_less_icon_details()
 {
+  if (left_pane_active_) {
+    directory_pane_->change_caption_detail(-1);
+    return;
+  }
   if (model_ == nullptr) {
     return;
   }
@@ -139,6 +79,10 @@ void MainWindow::on_less_icon_details()
 
 void MainWindow::on_zoom_in()
 {
+  if (left_pane_active_) {
+    directory_pane_->zoom_by(1);
+    return;
+  }
   const int max_zi = (view_mode_ == ViewMode::Icons || view_mode_ == ViewMode::RelativeIcons)
                          ? static_cast<int>(std::size(ViewZoom::kIconLevels)) - 1
                          : 6;
@@ -151,6 +95,10 @@ void MainWindow::on_zoom_in()
 
 void MainWindow::on_zoom_out()
 {
+  if (left_pane_active_) {
+    directory_pane_->zoom_by(-1);
+    return;
+  }
   int& zi = zoom_for_current_view();
   if (zi > 0) {
     --zi;
@@ -167,25 +115,16 @@ void MainWindow::set_view_mode(ViewMode mode)
     if (model_ != nullptr) {
       model_->set_icon_style(false);
     }
-    if (detail_act_ != nullptr) {
-      detail_act_->setChecked(true);
-    }
     apply_icon_zoom();
     apply_detail_column_visibility();
     request_thumbnails_for_visible();
   } else if (mode == ViewMode::Treemap) {
-    if (treemap_act_ != nullptr) {
-      treemap_act_->setChecked(true);
-    }
     sync_pane_presentation();
     refresh_treemap_from_cache();
   } else if (mode == ViewMode::List) {
     if (model_ != nullptr) {
       model_->set_icon_style(false);
       model_->set_icon_detail_level(1);
-    }
-    if (small_icons_act_ != nullptr) {
-      small_icons_act_->setChecked(true);
     }
     apply_icon_zoom();
     request_thumbnails_for_visible();
@@ -202,32 +141,52 @@ void MainWindow::set_view_mode(ViewMode mode)
       graphics_view_->set_relative_size(mode == ViewMode::RelativeIcons);
       graphics_view_->sync_from_model();
     }
-    if (mode == ViewMode::RelativeIcons) {
-      if (relative_icons_act_ != nullptr) {
-        relative_icons_act_->setChecked(true);
-      }
-    } else if (icons_act_ != nullptr) {
-      icons_act_->setChecked(true);
-    }
     apply_icon_zoom();
     request_thumbnails_for_visible();
+  }
+  sync_view_actions();
+}
+
+void MainWindow::set_active_view_mode(ViewMode mode)
+{
+  if (left_pane_active_) {
+    directory_pane_->set_view_mode(mode);
+    sync_view_actions();
+  } else {
+    set_view_mode(mode);
+  }
+}
+
+void MainWindow::sync_view_actions()
+{
+  const auto mode = left_pane_active_ ? directory_pane_->view_mode() : view_mode_;
+  QAction* action = nullptr;
+  switch (mode) {
+  case ViewMode::Detail: action = detail_act_; break;
+  case ViewMode::List: action = small_icons_act_; break;
+  case ViewMode::Icons: action = icons_act_; break;
+  case ViewMode::RelativeIcons: action = relative_icons_act_; break;
+  case ViewMode::Treemap: action = treemap_act_; break;
+  }
+  if (action) {
+    action->setChecked(true);
   }
 }
 
 void MainWindow::on_view_detail()
 {
-  set_view_mode(ViewMode::Detail);
+  set_active_view_mode(ViewMode::Detail);
 }
 
 void MainWindow::on_view_icons()
 {
-  set_view_mode(ViewMode::Icons);
+  set_active_view_mode(ViewMode::Icons);
 }
 
 
 void MainWindow::on_view_treemap()
 {
-  set_view_mode(ViewMode::Treemap);
+  set_active_view_mode(ViewMode::Treemap);
   set_status(QStringLiteral("Treemap — folder sizes from FsTreeCache"));
 }
 
@@ -258,13 +217,13 @@ void MainWindow::refresh_treemap_from_cache()
 
 void MainWindow::on_view_relative_icons()
 {
-  set_view_mode(ViewMode::RelativeIcons);
+  set_active_view_mode(ViewMode::RelativeIcons);
   set_status(QStringLiteral("Relative Icons — tile size scales with file size"));
 }
 
 void MainWindow::on_view_small_icons()
 {
-  set_view_mode(ViewMode::List);
+  set_active_view_mode(ViewMode::List);
 }
 
 void MainWindow::update_detail_row_heights()

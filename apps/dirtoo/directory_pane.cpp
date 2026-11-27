@@ -14,7 +14,6 @@
 #include "opened_files_store.hpp"
 #include "thumbnail_coordinator.hpp"
 #include "treemap_view.hpp"
-#include "theme_icons.hpp"
 
 #include <QHeaderView>
 #include <QImage>
@@ -26,7 +25,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -93,24 +91,9 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
 {
   auto* column = new QVBoxLayout(this);
   column->setContentsMargins(0, 0, 0, 0);
-  controls_ = new QWidget(this);
-  auto* controls = new QHBoxLayout(controls_);
-  controls->setContentsMargins(0, 0, 0, 0);
-  const auto add_button = [&](const char* icon, const QString& label) {
-    auto* button = new QToolButton(controls_);
-    button->setIcon(theme_icon(icon));
-    button->setToolTip(label);
-    button->setAccessibleName(label);
-    controls->addWidget(button);
-    return button;
-  };
-  back_ = add_button("go-previous", tr("Back in left pane"));
-  forward_ = add_button("go-next", tr("Forward in left pane"));
-  up_ = add_button("go-up", tr("Parent directory in left pane"));
-  address_ = new QLineEdit(this);
-  address_->setAccessibleName(tr("Left pane location"));
-  controls->addWidget(address_, 1);
-  column->addWidget(controls_);
+  column->setSpacing(0);
+  column->addWidget(location_chrome_.create_bar(this));
+  location_chrome_.setup_completion();
 
   status_ = new QLabel(this);
   status_->setWordWrap(true);
@@ -125,6 +108,7 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
           &FileListModel::refresh_opened_roles);
   views_.stack->setAccessibleName(tr("Left directory"));
   column->addWidget(views_.stack, 1);
+  views_.apply_zoom(view_mode_, zoom_, model_, icon_padding_, icon_spacing_);
 
   thumbnail_timer_ = new QTimer(this);
   thumbnail_timer_->setSingleShot(true);
@@ -144,28 +128,11 @@ DirectoryPane::DirectoryPane(QWidget* parent) : QWidget(parent)
           [this] { thumbnail_timer_->start(); });
   connect(model_, &FileListModel::dataChanged, views_.treemap, [this] { views_.treemap->update(); });
 
-  connect(back_, &QToolButton::clicked, this, [this] {
-    if (auto entry = tiled_history_.go_back()) {
-      display(entry->location);
-    }
-  });
-  connect(forward_, &QToolButton::clicked, this, [this] {
-    if (auto entry = tiled_history_.go_forward()) {
-      display(entry->location);
-    }
-  });
-  connect(up_, &QToolButton::clicked, this, [this] {
-    resolve_tiled_location([location = displayed_] { return location.parent(); });
-  });
-  connect(address_, &QLineEdit::textEdited, this, [this] { ++address_request_; });
-  connect(address_, &QLineEdit::returnPressed, this, [this] {
-    const auto base = displayed_.is_file() ? displayed_.as_path() : displayed_.as_path().parent_path();
-    resolve_tiled_location([input = address_->text().toStdString(), base] {
-      if (input.starts_with("file://") || input.starts_with("archive://")) {
-        return fs::Location::from_url(input);
-      }
-      return fs::Location::from_path(base / input);
-    });
+  connect(&location_chrome_, &LocationChrome::location_activated,
+          this, &DirectoryPane::activate_directory);
+  connect(location_chrome_.edit(), &QLineEdit::textEdited, this, [this] { ++address_request_; });
+  connect(&location_chrome_, &LocationChrome::path_entered, this, [this](const QString& text) {
+    resolve_location_input([input = text.toStdString()] { return fs::Location::from_human(input); });
   });
   const auto click = [this](const QModelIndex& index) {
     if (layout_ == PaneLayout::Trail) {
@@ -200,10 +167,6 @@ void DirectoryPane::set_layout(PaneLayout layout, const fs::Location& current,
 {
   ++address_request_;
   layout_ = layout;
-  address_->setReadOnly(layout != PaneLayout::Tiled);
-  for (auto* button : {back_, forward_, up_}) {
-    button->setVisible(layout == PaneLayout::Tiled);
-  }
   setVisible(layout != PaneLayout::Single);
   switch (layout) {
   case PaneLayout::Single:
@@ -262,18 +225,14 @@ void DirectoryPane::navigate(const fs::Location& location)
 
 void DirectoryPane::display(const fs::Location& location)
 {
-  back_->setEnabled(tiled_history_.can_go_back());
-  forward_->setEnabled(tiled_history_.can_go_forward());
   const auto directory = location.with_filter_and_search({}, {});
-  address_->setText(directory.empty() ? QString{} :
-      QString::fromStdString(directory.is_file() ? directory.as_path().string()
-                                                 : directory.as_url()));
-  up_->setEnabled(!directory.empty() && (directory.is_file() || directory.is_archive()));
   if (!directory.empty() && displayed_ == directory) {
     return;
   }
 
   displayed_ = directory;
+  location_chrome_.set_location(directory);
+  emit directory_changed();
   ++generation_;
   collection_.clear();
   model_->refresh();
@@ -322,17 +281,18 @@ void DirectoryPane::start_load()
          });
 }
 
-void DirectoryPane::resolve_tiled_location(std::function<fs::Location()> resolve)
+void DirectoryPane::resolve_location_input(std::function<fs::Location()> resolve)
 {
   const auto request = ++address_request_;
   run_io(this, [resolve = std::move(resolve)] { return resolve_location(resolve); },
          [this, request, generation = generation_](const ResolvedLocation& location) {
-           if (layout_ != PaneLayout::Tiled || generation != generation_ ||
+           if (layout_ == PaneLayout::Single || generation != generation_ ||
                request != address_request_) {
              return;
            }
            if (location) {
-             navigate(*location);
+             activate_directory(*location);
+             location_chrome_.show_buttons();
            } else {
              status_->setText(location.error());
              status_->show();
@@ -381,39 +341,71 @@ void DirectoryPane::activate_directory(const fs::Location& location)
     emit trail_directory_activated(location);
   } else if (layout_ == PaneLayout::Tiled) {
     navigate(location);
+    focus_view();
   }
 }
 
-void DirectoryPane::sync_presentation(ViewMode mode, const FileViewStack& source,
-                                      const FileListModel& model)
+void DirectoryPane::set_view_mode(ViewMode mode)
 {
   const bool changed = view_mode_ != mode;
   view_mode_ = mode;
-  model_->set_icon_style(mode == ViewMode::Icons || mode == ViewMode::RelativeIcons);
-  if (model_->icon_detail_level() != model.icon_detail_level()) {
-    model_->set_icon_detail_level(model.icon_detail_level());
+  const bool icons = mode == ViewMode::Icons || mode == ViewMode::RelativeIcons;
+  model_->set_icon_style(icons);
+  if (icons && model_->icon_detail_level() <= 1) {
+    model_->set_icon_detail_level(3);
   }
-  if (model_->crop_thumbnails() != model.crop_thumbnails()) {
-    model_->set_crop_thumbnails(model.crop_thumbnails());
-  }
-  views_.detail->setIconSize(source.detail->iconSize());
-  for (int column = 0; column < model.columnCount(); ++column) {
-    views_.detail->setColumnHidden(column, source.detail->isColumnHidden(column));
-  }
-  views_.list->setViewMode(source.list->viewMode());
-  views_.list->setFlow(source.list->flow());
-  views_.list->setWrapping(source.list->isWrapping());
-  views_.list->setWordWrap(source.list->wordWrap());
-  views_.list->setIconSize(source.list->iconSize());
-  views_.list->setGridSize(source.list->gridSize());
-  views_.list->setSpacing(source.list->spacing());
-  views_.icons->set_tile_size(source.icons->tile_size());
-  views_.icons->set_relative_size(mode == ViewMode::RelativeIcons);
   views_.select(mode);
+  views_.apply_zoom(mode, zoom_, model_, icon_padding_, icon_spacing_);
   if (changed) {
     refresh_treemap();
   }
   thumbnail_timer_->start();
+}
+
+void DirectoryPane::zoom_by(int step)
+{
+  const int max_zoom = view_mode_ == ViewMode::Icons || view_mode_ == ViewMode::RelativeIcons
+                           ? ViewZoom::kIconLevelCount - 1 : 6;
+  auto& index = zoom_.for_mode(view_mode_);
+  index = std::clamp(index + step, 0, max_zoom);
+  views_.apply_zoom(view_mode_, zoom_, model_, icon_padding_, icon_spacing_);
+}
+
+void DirectoryPane::change_caption_detail(int step)
+{
+  model_->set_icon_detail_level(model_->icon_detail_level() + step);
+  views_.apply_zoom(view_mode_, zoom_, model_, icon_padding_, icon_spacing_);
+}
+
+void DirectoryPane::sync_view_preferences(const FileViewStack& source, const FileListModel& model,
+                                          int padding, int spacing)
+{
+  if (model_->crop_thumbnails() != model.crop_thumbnails()) {
+    model_->set_crop_thumbnails(model.crop_thumbnails());
+  }
+  for (int column = 0; column < model.columnCount(); ++column) {
+    views_.detail->setColumnHidden(column, source.detail->isColumnHidden(column));
+  }
+  if (icon_padding_ != padding || icon_spacing_ != spacing) {
+    icon_padding_ = padding;
+    icon_spacing_ = spacing;
+    views_.apply_zoom(view_mode_, zoom_, model_, icon_padding_, icon_spacing_);
+  }
+}
+
+void DirectoryPane::go_to_history(int index)
+{
+  if (auto entry = tiled_history_.go_to_index(index)) {
+    display(entry->location);
+    emit directory_changed();
+  }
+}
+
+void DirectoryPane::go_parent()
+{
+  if (!displayed_.empty()) {
+    resolve_location_input([location = displayed_] { return location.parent(); });
+  }
 }
 
 void DirectoryPane::refresh_treemap()

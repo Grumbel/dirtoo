@@ -200,8 +200,17 @@ void MainWindow::on_location_entered(const QString& text)
   }
 }
 
+bool MainWindow::tiled_left_active() const
+{
+  return left_pane_active_ && directory_pane_->layout_mode() == PaneLayout::Tiled;
+}
+
 void MainWindow::on_go_parent()
 {
+  if (tiled_left_active()) {
+    directory_pane_->go_parent();
+    return;
+  }
   // Location bar treats ?filter= / ?search= as the tip segment. Parent should
   // strip that tip first (stay on the same path) before walking the filesystem.
   if (!location_.filter_query().empty() || !location_.search_query().empty()) {
@@ -214,22 +223,40 @@ void MainWindow::on_go_parent()
 
 void MainWindow::on_go_home()
 {
-  open_location(fs::Location::from_path(std::filesystem::path{QDir::homePath().toStdString()}));
+  const auto home = fs::Location::from_path(QDir::homePath().toStdString());
+  if (tiled_left_active()) {
+    directory_pane_->activate_directory(home);
+  } else {
+    open_location(home);
+  }
 }
 
 void MainWindow::on_go_back()
 {
-  nav_history_.update_current_scroll(capture_view_scroll());
-  if (const auto entry = nav_history_.go_back()) {
-    pending_nav_scroll_ = entry->scroll_y;
-    open_location(entry->location, false);
+  const bool left = tiled_left_active();
+  const auto& history = left ? directory_pane_->history() : nav_history_;
+  if (history.can_go_back()) {
+    jump_to_history(history.index() - 1, left);
   }
 }
 
 void MainWindow::on_go_forward()
 {
+  const bool left = tiled_left_active();
+  const auto& history = left ? directory_pane_->history() : nav_history_;
+  if (history.can_go_forward()) {
+    jump_to_history(history.index() + 1, left);
+  }
+}
+
+void MainWindow::jump_to_history(int index, bool left)
+{
+  if (left) {
+    directory_pane_->go_to_history(index);
+    return;
+  }
   nav_history_.update_current_scroll(capture_view_scroll());
-  if (const auto entry = nav_history_.go_forward()) {
+  if (const auto entry = nav_history_.go_to_index(index)) {
     pending_nav_scroll_ = entry->scroll_y;
     open_location(entry->location, false);
   }
@@ -237,8 +264,10 @@ void MainWindow::on_go_forward()
 
 void MainWindow::on_back_history_menu(const QPoint& pos)
 {
-  const auto& stack = nav_history_.stack();
-  const int cur = nav_history_.index();
+  const bool left = tiled_left_active();
+  const auto& history = left ? directory_pane_->history() : nav_history_;
+  const auto& stack = history.stack();
+  const int cur = history.index();
   if (cur <= 0 || stack.empty()) {
     return;
   }
@@ -248,13 +277,7 @@ void MainWindow::on_back_history_menu(const QPoint& pos)
     auto* act = menu.addAction(icon_for_location(loc), location_menu_label(loc));
     PathAvailability::instance().track(act, loc);
     const int idx = i;
-    connect(act, &QAction::triggered, this, [this, idx] {
-      nav_history_.update_current_scroll(capture_view_scroll());
-      if (const auto jumped = nav_history_.go_to_index(idx)) {
-        pending_nav_scroll_ = jumped->scroll_y;
-        open_location(jumped->location, false);
-      }
-    });
+    connect(act, &QAction::triggered, this, [this, idx, left] { jump_to_history(idx, left); });
   }
   if (menu.isEmpty()) {
     return;
@@ -265,8 +288,10 @@ void MainWindow::on_back_history_menu(const QPoint& pos)
 
 void MainWindow::on_forward_history_menu(const QPoint& pos)
 {
-  const auto& stack = nav_history_.stack();
-  const int cur = nav_history_.index();
+  const bool left = tiled_left_active();
+  const auto& history = left ? directory_pane_->history() : nav_history_;
+  const auto& stack = history.stack();
+  const int cur = history.index();
   if (cur < 0 || cur + 1 >= static_cast<int>(stack.size())) {
     return;
   }
@@ -276,13 +301,7 @@ void MainWindow::on_forward_history_menu(const QPoint& pos)
     auto* act = menu.addAction(icon_for_location(loc), location_menu_label(loc));
     PathAvailability::instance().track(act, loc);
     const int idx = i;
-    connect(act, &QAction::triggered, this, [this, idx] {
-      nav_history_.update_current_scroll(capture_view_scroll());
-      if (const auto jumped = nav_history_.go_to_index(idx)) {
-        pending_nav_scroll_ = jumped->scroll_y;
-        open_location(jumped->location, false);
-      }
-    });
+    connect(act, &QAction::triggered, this, [this, idx, left] { jump_to_history(idx, left); });
   }
   if (menu.isEmpty()) {
     return;
@@ -296,11 +315,12 @@ void MainWindow::update_history_actions()
   if (directory_pane_ != nullptr) {
     directory_pane_->set_trail_location(nav_history_.previous_directory());
   }
+  const auto& history = tiled_left_active() ? directory_pane_->history() : nav_history_;
   if (back_act_) {
-    back_act_->setEnabled(nav_history_.can_go_back());
+    back_act_->setEnabled(history.can_go_back());
   }
   if (forward_act_) {
-    forward_act_->setEnabled(nav_history_.can_go_forward());
+    forward_act_->setEnabled(history.can_go_forward());
   }
 }
 

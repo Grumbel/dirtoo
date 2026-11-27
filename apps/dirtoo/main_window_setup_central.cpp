@@ -95,10 +95,15 @@ void MainWindow::setup_central_ui()
   auto* right_indicator = add_indicator(layout);
   right_indicator->hide();
 
-  const auto mark_left = [left_line = QPointer(left_indicator), right_indicator](bool active) {
+  const auto mark_left = [this, left_line = QPointer(left_indicator), right_indicator](bool active) {
     if (left_line) {
       left_line->setAutoFillBackground(active);
       right_indicator->setAutoFillBackground(!active);
+      if (left_pane_active_ != active) {
+        left_pane_active_ = active;
+        sync_view_actions();
+        update_history_actions();
+      }
     }
   };
   const auto focus_in = [](QWidget* pane, QWidget* focus) {
@@ -106,15 +111,16 @@ void MainWindow::setup_central_ui()
   };
 
   connect(directory_pane_, &DirectoryPane::layout_changed, right_indicator,
-          [left, right_indicator, focus_in, mark_left](PaneLayout mode) {
+          [this, left, right_indicator, focus_in, mark_left](PaneLayout mode) {
             left->setVisible(mode != PaneLayout::Single);
             right_indicator->setVisible(mode != PaneLayout::Single);
-            mark_left(mode == PaneLayout::Tiled && focus_in(left, QApplication::focusWidget()));
+            mark_left(mode != PaneLayout::Single && focus_in(left, QApplication::focusWidget()));
+            update_history_actions();
           });
   connect(qApp, &QApplication::focusChanged, right_indicator,
           [left = QPointer(left), right = QPointer(right),
            pane = QPointer(directory_pane_), focus_in, mark_left](QWidget*, QWidget* focus) {
-            if (!left || !right || !pane || pane->layout_mode() != PaneLayout::Tiled) {
+            if (!left || !right || !pane || pane->layout_mode() == PaneLayout::Single) {
               return;
             }
             if (focus_in(left, focus)) {
@@ -281,6 +287,19 @@ void MainWindow::setup_central_ui()
               directory_pane_->focus_view();
             }
           });
+  auto& left_chrome = directory_pane_->location_chrome();
+  connect(&left_chrome, &LocationChrome::location_activated_new_window, this,
+          &MainWindow::on_breadcrumb_location_new_window);
+  connect(&left_chrome, &LocationChrome::urls_dropped, this, &MainWindow::on_breadcrumb_drop);
+  connect(&left_chrome, &LocationChrome::bookmark_clicked, this, [this] {
+    toggle_bookmark_at(directory_pane_->location());
+  });
+  connect(directory_pane_, &DirectoryPane::directory_changed, this, [this] {
+    sync_pane_bookmarks();
+    if (tiled_left_active()) {
+      update_history_actions();
+    }
+  });
   connect(directory_pane_, &DirectoryPane::file_activated, this, &MainWindow::activate_file);
   connect(show_hidden_act_, &QAction::toggled, directory_pane_, &DirectoryPane::set_show_hidden);
 

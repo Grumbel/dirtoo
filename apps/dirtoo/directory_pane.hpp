@@ -5,6 +5,8 @@
 
 #include "dirtoo/fs/file_info.hpp"
 #include "navigation_history.hpp"
+#include "location_chrome.hpp"
+#include "view_zoom.hpp"
 #include "file_view_stack.hpp"
 #include "dirtoo/collection/file_collection.hpp"
 
@@ -13,9 +15,7 @@
 #include <functional>
 
 class QLabel;
-class QLineEdit;
 class QTimer;
-class QToolButton;
 
 namespace dirtoo::app {
 
@@ -37,11 +37,22 @@ public:
   void set_show_hidden(bool show);
   void refresh();
   void focus_view();
-  void sync_presentation(ViewMode mode, const FileViewStack& source,
-                         const FileListModel& model);
+  [[nodiscard]] ViewMode view_mode() const noexcept { return view_mode_; }
+  void set_view_mode(ViewMode mode);
+  void zoom_by(int step);
+  void change_caption_detail(int step);
+  void sync_view_preferences(const FileViewStack& source, const FileListModel& model,
+                             int padding, int spacing);
+  [[nodiscard]] LocationChrome& location_chrome() { return location_chrome_; }
+  [[nodiscard]] const fs::Location& location() const { return displayed_; }
+  [[nodiscard]] const NavigationHistory& history() const { return tiled_history_; }
+  void go_to_history(int index);
+  void go_parent();
+  void activate_directory(const fs::Location& location);
 
 signals:
   void layout_changed(PaneLayout layout);
+  void directory_changed();
   void trail_directory_activated(const fs::Location& location);
   void file_activated(const fs::FileInfo& file, const fs::Location& directory);
 
@@ -49,9 +60,8 @@ private:
   void navigate(const fs::Location& location);
   void display(const fs::Location& location);
   void start_load();
-  void resolve_tiled_location(std::function<fs::Location()> resolve);
+  void resolve_location_input(std::function<fs::Location()> resolve);
   void activate(const QModelIndex& index, bool directory_only);
-  void activate_directory(const fs::Location& location);
   void refresh_treemap();
   void request_thumbnails();
 
@@ -63,16 +73,15 @@ private:
   bool loading_ = false;
   bool show_hidden_ = false;
 
-  QWidget* controls_ = nullptr;
-  QToolButton* back_ = nullptr;
-  QToolButton* forward_ = nullptr;
-  QToolButton* up_ = nullptr;
-  QLineEdit* address_ = nullptr;
+  LocationChrome location_chrome_{this};
   QLabel* status_ = nullptr;
   collection::FileCollection collection_;
   FileListModel* model_ = nullptr;
   FileViewStack views_{};
   ViewMode view_mode_ = ViewMode::Detail;
+  ViewZoom zoom_;
+  int icon_padding_ = 0;
+  int icon_spacing_ = 0;
   ThumbnailCoordinator* thumbnails_ = nullptr;
   QTimer* thumbnail_timer_ = nullptr;
   bool treemap_loading_ = false;

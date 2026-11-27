@@ -16,6 +16,7 @@ class QWidget;
 namespace dirtoo::app {
 
 class FileListModel;
+struct ViewZoom;
 class GraphicsFileView;
 class TreemapView;
 
@@ -29,6 +30,8 @@ struct FileViewStack {
 
   [[nodiscard]] static FileViewStack create(QWidget* parent, FileListModel* model);
   void select(ViewMode mode) const;
+  void apply_zoom(ViewMode mode, const ViewZoom& zoom, FileListModel* model,
+                  int padding, int spacing) const;
   [[nodiscard]] std::vector<int> viewport_rows(ViewMode mode, std::size_t count) const;
 };
 

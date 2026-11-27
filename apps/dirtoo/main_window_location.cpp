@@ -4,6 +4,7 @@
 #include "main_window_common.hpp"
 
 #include "location_menu_helpers.hpp"
+#include "directory_pane.hpp"
 #include "open_history.hpp"
 #include "history_menu.hpp"
 #include <QElapsedTimer>
@@ -12,7 +13,8 @@ namespace dirtoo::app {
 
 void MainWindow::on_focus_location()
 {
-  location_chrome_.focus_line_edit(Qt::ShortcutFocusReason);
+  auto& chrome = left_pane_active_ ? directory_pane_->location_chrome() : location_chrome_;
+  chrome.focus_line_edit(Qt::ShortcutFocusReason);
 }
 
 MainWindow* MainWindow::open_new_window(const fs::Location& location)
@@ -131,10 +133,15 @@ void MainWindow::on_rebuild_recent_opens_menu()
 
 void MainWindow::on_toggle_bookmark()
 {
-  if (location_.empty()) {
+  toggle_bookmark_at(left_pane_active_ ? directory_pane_->location() : location_);
+}
+
+void MainWindow::toggle_bookmark_at(const fs::Location& location)
+{
+  if (location.empty()) {
     return;
   }
-  const bool now = bookmarks_.toggle(location_);
+  const bool now = bookmarks_.toggle(location);
   if (message_area_ != nullptr) {
     if (now) {
       message_area_->show_info(QStringLiteral("Bookmark added"));
@@ -143,8 +150,15 @@ void MainWindow::on_toggle_bookmark()
     }
   }
   set_status(now ? QStringLiteral("Bookmarked") : QStringLiteral("Bookmark removed"));
-  location_chrome_.set_bookmarked(now);
+  sync_pane_bookmarks();
   rebuild_sidebar_places();
+}
+
+void MainWindow::sync_pane_bookmarks()
+{
+  location_chrome_.set_bookmarked(!location_.empty() && bookmarks_.contains(location_));
+  const auto& left = directory_pane_->location();
+  directory_pane_->location_chrome().set_bookmarked(!left.empty() && bookmarks_.contains(left));
 }
 
 void MainWindow::on_rebuild_bookmarks_menu()
@@ -155,10 +169,11 @@ void MainWindow::on_rebuild_bookmarks_menu()
   }
   bookmarks_menu_->clear();
 
-  if (location_.empty()) {
+  const auto& location = left_pane_active_ ? directory_pane_->location() : location_;
+  if (location.empty()) {
     auto* act = bookmarks_menu_->addAction(QStringLiteral("No location to bookmark"));
     act->setEnabled(false);
-  } else if (bookmarks_.contains(location_)) {
+  } else if (bookmarks_.contains(location)) {
     bookmarks_menu_->addAction(theme_icon("bookmark-remove", "list-remove"),
                                QStringLiteral("Remove Bookmark for This Location"), this,
                                &MainWindow::on_toggle_bookmark);

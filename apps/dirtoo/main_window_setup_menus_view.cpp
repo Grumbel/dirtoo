@@ -233,12 +233,12 @@ void MainWindow::setup_view_menu()
   {
     auto* act = view_menu->addAction(theme_icon("icon-detail-more", "list-add"), QStringLiteral("More Icon Details"), this,
                                      &MainWindow::on_more_icon_details);
-    act->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+=")));
+    act->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+=")));
   }
   {
     auto* act = view_menu->addAction(theme_icon("icon-detail-less", "list-remove"), QStringLiteral("Less Icon Details"), this,
                                      &MainWindow::on_less_icon_details);
-    act->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+-")));
+    act->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+-")));
   }
   view_menu->addSeparator();
   {

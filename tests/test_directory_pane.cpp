@@ -3,6 +3,7 @@
 
 #include "directory_pane.hpp"
 #include "file_list_model.hpp"
+#include "location_button_bar.hpp"
 #include "file_views.hpp"
 #include "graphics_file_view.hpp"
 #include "treemap_view.hpp"
@@ -71,10 +72,11 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   DirectoryPane pane(nullptr);
   auto* stack = pane.findChild<QStackedWidget*>();
   auto* list = pane.findChild<QListView*>();
-  auto* address = pane.findChild<QLineEdit*>();
+  auto* address = pane.location_chrome().edit();
   REQUIRE(stack);
   REQUIRE(list);
   REQUIRE(address);
+  REQUIRE(pane.location_chrome().buttons());
 
   const auto wait_for_row = [&](const QString& name) {
     QElapsedTimer timer;
@@ -94,36 +96,41 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
                    [&](const Location& target) { trail_target = target; });
 
   pane.set_layout(PaneLayout::Tiled, left, {});
-  CHECK_FALSE(address->isReadOnly());
   wait_for_row(QStringLiteral("child"));
   dirtoo::app::FileListModel source_model;
   QWidget source_parent;
   const auto source = dirtoo::app::FileViewStack::create(&source_parent, &source_model);
-  source.list->setViewMode(QListView::ListMode);
-  source.list->setGridSize(QSize(250, 42));
-  pane.sync_presentation(dirtoo::app::ViewMode::List, source, source_model);
+  source.select(dirtoo::app::ViewMode::Detail);
+  pane.set_view_mode(dirtoo::app::ViewMode::List);
   CHECK(stack->currentWidget() == list);
-  CHECK(list->gridSize() == source.list->gridSize());
+  const auto list_zoom = list->iconSize();
+  pane.zoom_by(1);
+  CHECK(list->iconSize().width() > list_zoom.width());
+  const auto zoomed_list = list->iconSize();
+  CHECK(source.stack->currentWidget() == source.detail);
   emit list->activated(list->model()->index(0, 0));
   CHECK(address->text() == QString::fromStdString(child.as_path().string()));
   CHECK(trail_target.empty());
 
   pane.set_layout(PaneLayout::Trail, right, left);
-  CHECK(address->isReadOnly());
   wait_for_row(QStringLiteral("child"));
   const auto* detail = pane.findChild<QTreeView*>();
   REQUIRE(detail);
   source.detail->setColumnHidden(1, true);
-  pane.sync_presentation(dirtoo::app::ViewMode::Detail, source, source_model);
+  pane.sync_view_preferences(source, source_model, 0, 0);
+  pane.set_view_mode(dirtoo::app::ViewMode::Detail);
   CHECK(stack->currentWidget() == detail);
   CHECK(detail->isColumnHidden(1));
 
   auto* icons = pane.findChild<dirtoo::app::GraphicsFileView*>();
   REQUIRE(icons);
-  source.icons->set_tile_size(QSize(160, 192));
-  pane.sync_presentation(dirtoo::app::ViewMode::Icons, source, source_model);
+  pane.set_view_mode(dirtoo::app::ViewMode::Icons);
   CHECK(stack->currentWidget() == icons);
-  CHECK(icons->tile_size() == source.icons->tile_size());
+  const auto source_tile_size = source.icons->tile_size();
+  const auto left_tile_size = icons->tile_size();
+  pane.zoom_by(1);
+  CHECK(icons->tile_size().width() > left_tile_size.width());
+  CHECK(source.icons->tile_size() == source_tile_size);
   QApplication::processEvents();
   auto* viewport = icons->viewport();
   QPoint tile(-1, -1);
@@ -144,10 +151,10 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   QApplication::sendEvent(viewport, &press);
   QApplication::sendEvent(viewport, &release);
   CHECK(trail_target == child);
-  pane.sync_presentation(dirtoo::app::ViewMode::RelativeIcons, source, source_model);
+  pane.set_view_mode(dirtoo::app::ViewMode::RelativeIcons);
   CHECK(icons->relative_size());
 
-  pane.sync_presentation(dirtoo::app::ViewMode::Treemap, source, source_model);
+  pane.set_view_mode(dirtoo::app::ViewMode::Treemap);
   CHECK(qobject_cast<dirtoo::app::TreemapView*>(stack->currentWidget()));
   CHECK(address->text() == QString::fromStdString(left.as_path().string()));
 
@@ -155,4 +162,9 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   CHECK(pane.isHidden());
   pane.set_layout(PaneLayout::Tiled, right, left);
   CHECK(address->text() == QString::fromStdString(child.as_path().string()));
+  pane.set_view_mode(dirtoo::app::ViewMode::List);
+  CHECK(list->iconSize() == zoomed_list);
+  emit pane.location_chrome().location_activated(left);
+  CHECK(pane.location() == left);
+  CHECK(pane.history().can_go_back());
 }

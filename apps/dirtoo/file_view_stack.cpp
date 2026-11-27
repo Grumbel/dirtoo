@@ -8,6 +8,7 @@
 #include "file_views.hpp"
 #include "graphics_file_view.hpp"
 #include "treemap_view.hpp"
+#include "view_zoom.hpp"
 
 #include <QHeaderView>
 #include <QSet>
@@ -102,6 +103,80 @@ void FileViewStack::select(ViewMode mode) const
     stack->setCurrentWidget(treemap);
     break;
   }
+}
+
+void FileViewStack::apply_zoom(ViewMode mode, const ViewZoom& zoom, FileListModel* model,
+                               int padding, int spacing) const
+{
+  if (mode == ViewMode::List) {
+    // Windows 95 Explorer "List" view: small icon left of filename, columns
+    // filled top-to-bottom then left-to-right.
+    static constexpr int kSmall[] = {16, 24, 32, 48, 64, 96, 128};
+    const int zi = std::clamp(zoom.list, 0, static_cast<int>(std::size(kSmall)) - 1);
+    const int size = kSmall[zi];
+    list->setViewMode(QListView::ListMode);
+    list->setFlow(QListView::TopToBottom);
+    list->setWrapping(true);
+    list->setResizeMode(QListView::Adjust);
+    list->setMovement(QListView::Static);
+    list->setUniformItemSizes(true);
+    list->setWordWrap(false);
+    list->setIconSize(QSize(size, size));
+    list->setSpacing(2);
+    // Row a little taller than the icon/filename; column wide enough for a name.
+    // Wider columns so long basenames are less often elided in multi-column List.
+    const int row_h = std::max(size, 16) + 8;
+    const int col_w = std::max(size + 12 + 200, 220);
+    list->setGridSize(QSize(col_w, row_h));
+    if (model != nullptr) {
+      // List layout: Decoration left, DisplayRole text to the right (not under icon).
+      model->set_icon_style(false);
+      model->set_icon_detail_level(1);
+    }
+    return;
+  }
+
+  if (mode == ViewMode::Detail) {
+    static constexpr int kDetail[] = {16, 24, 32, 48, 64, 96, 128};
+    const int zi = std::clamp(zoom.detail, 0, static_cast<int>(std::size(kDetail)) - 1);
+    const int size = kDetail[zi];
+    if (detail != nullptr) {
+      detail->setIconSize(QSize(size, size));
+    }
+    return;
+  }
+
+  const int size = ViewZoom::kIconLevels[std::clamp(zoom.icons, 0, static_cast<int>(std::size(ViewZoom::kIconLevels)) - 1)];
+  if (mode == ViewMode::Icons || mode == ViewMode::RelativeIcons) {
+    list->setViewMode(QListView::IconMode);
+    list->setFlow(QListView::LeftToRight);
+    list->setWrapping(true);
+    list->setResizeMode(QListView::Adjust);
+    list->setUniformItemSizes(true);
+  }
+  list->setIconSize(QSize(size, size));
+  // Match Python IconMode: tile = thumbnail size + 16px per caption line.
+  // Image owns the full tile width; spacing is only the gap *between* tiles.
+  const int text_rows = model != nullptr ? model->icon_text_rows() : 1;
+  constexpr int kLineH = 16;
+  constexpr int kCaptionPad = 4; // top of caption strip under the image
+  const int caption_h = text_rows > 0 ? (kCaptionPad + text_rows * kLineH) : 0;
+  // Optional extra width for long captions only (does not shrink the image band).
+  // Prefer 0 so the square thumb can fill the tile edge-to-edge.
+  const int pad = std::clamp(padding, 0, 240);
+  const int gap = std::clamp(spacing, 0, 48);
+  const int cell_w = std::max(size + pad, 48);
+  const int cell_h = size + caption_h;
+  list->setGridSize(QSize(cell_w, cell_h));
+  list->setSpacing(gap);
+  if (icons != nullptr) {
+    icons->set_tile_size(QSize(cell_w, cell_h));
+    icons->set_compact(false);
+    icons->set_relative_size(mode == ViewMode::RelativeIcons);
+    icons->relayout();
+  }
+  const int detail_size = std::max(16, size / 4);
+  detail->setIconSize(QSize(detail_size, detail_size));
 }
 
 std::vector<int> FileViewStack::viewport_rows(ViewMode mode, std::size_t count) const

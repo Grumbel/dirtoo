@@ -70,16 +70,14 @@ freezes the listing entirely until resumed.
 **Archives** (zip, tar, 7z, rar, and similar) open **read-only** for browsing;
 members can be extracted on demand for thumbnails and tagging.
 
-**Tiled View** opens a second directory browser on the left with its own
-address, Back, Forward, and Up controls. **Trail View** shows the previous
-directory on the left. Click one of its folders to open it on the right and
-keep the left listing available for choosing siblings. Open a folder on the
-right to advance the trail. The view mode selected in the **View** menu applies
-to both panes, including Details, List, Icons, Relative Icons, and Treemap.
-A thin line marks the focused pane in Tiled View and the current directory
-in Trail View. File
-management actions apply to the main view on the right. Press **F5** to
-refresh both panes.
+**Tiled View** opens an independent directory browser on the left. Both
+panes use the same breadcrumb and address bar. Back, Forward, and Up act
+on the focused pane in Tiled View. **Trail View** shows the previous
+directory on the left. Click a folder there to open it on the right and
+keep its siblings available. Opening a folder from the right advances the
+trail. The accent line marks the active pane, and view mode and zoom are
+set independently for each pane. File management actions apply to the
+main view on the right. Press **F5** to refresh both panes.
 
 **Places, bookmarks, and devices** sit in the sidebar. Bookmarks are grouped
 under their own heading. Toggle the current location from the location bar

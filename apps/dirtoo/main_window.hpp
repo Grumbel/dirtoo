@@ -271,6 +271,12 @@ private:
                           const fs::Location& trail_source);
   void set_pane_layout(PaneLayout layout);
   void sync_pane_presentation();
+  void set_active_view_mode(ViewMode mode);
+  void sync_view_actions();
+  [[nodiscard]] bool tiled_left_active() const;
+  void jump_to_history(int index, bool left);
+  void toggle_bookmark_at(const fs::Location& location);
+  void sync_pane_bookmarks();
   void activate_file(const fs::FileInfo& file, const fs::Location& directory);
   [[nodiscard]] int capture_view_scroll() const;
   void restore_view_scroll(int scroll_y);
@@ -395,6 +401,7 @@ private:
   QWidget* location_stack_host_ = nullptr;
   QSplitter* main_splitter_ = nullptr;
   DirectoryPane* directory_pane_ = nullptr;
+  bool left_pane_active_ = false;
   SidebarController sidebar_{this};
   DevicesController devices_{this};
   QAction* show_sidebar_act_ = nullptr;
