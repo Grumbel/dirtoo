@@ -6,6 +6,7 @@
 #include "history_menu.hpp"
 #include "location_icons.hpp"
 #include "path_availability.hpp"
+#include "path_display.hpp"
 #include "theme_icons.hpp"
 
 #include "dirtoo/fs/location.hpp"
@@ -19,11 +20,12 @@
 
 namespace dirtoo::app {
 
-/// Label for a location in history/bookmark menus.
+/// Label for a location in history/bookmark menus. Uses the full URL when the
+/// location carries a filter/search query (or is an archive/tag/set), so that
+/// entries that differ only by their query are distinguishable.
 [[nodiscard]] inline QString location_menu_label(const fs::Location& loc)
 {
-  return loc.is_archive() ? QString::fromStdString(loc.as_url())
-                          : QString::fromStdString(loc.as_path().string());
+  return location_display_path(loc);
 }
 
 /// Add location entries that open on click / new window on middle-click or Shift.

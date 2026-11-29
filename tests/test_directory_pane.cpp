@@ -8,6 +8,7 @@
 #include "graphics_file_view.hpp"
 #include "treemap_view.hpp"
 #include "navigation_history.hpp"
+#include "location_menu_helpers.hpp"
 #include "quick_filter_bar.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -300,4 +301,19 @@ TEST_CASE("Directory pane supports independent browsing and trail clicks", "[gui
   pane.clear_filter();
   wait_for_row(QStringLiteral("child"));
   CHECK_FALSE(list->model()->index(0, 0).data(dirtoo::app::IsTrailTargetRole).toBool());
+}
+
+TEST_CASE("History/bookmark menu labels keep filter and search queries", "[gui][history]")
+{
+  using dirtoo::app::location_menu_label;
+  const auto base = dirtoo::fs::Location::from_path("/tmp/dirtoo-test-menu");
+  REQUIRE(location_menu_label(base) == QStringLiteral("/tmp/dirtoo-test-menu"));
+
+  const auto filtered = base.with_filter("*.png");
+  const QString label = location_menu_label(filtered);
+  REQUIRE(label.contains(QStringLiteral("filter=")));
+  REQUIRE(label != location_menu_label(base));
+
+  const auto searched = base.with_filter_and_search("", "readme");
+  REQUIRE(location_menu_label(searched).contains(QStringLiteral("search=")));
 }
