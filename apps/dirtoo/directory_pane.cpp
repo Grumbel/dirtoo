@@ -689,6 +689,11 @@ void DirectoryPane::go_to_history(int index)
 
 void DirectoryPane::go_parent()
 {
+  // Same rule as the main pane: Up clears the filter first, then navigates.
+  if (!filter_chrome_.filter_text().isEmpty()) {
+    filter_chrome_.clear_filter();
+    return;
+  }
   if (!displayed_.empty()) {
     resolve_location_input([location = displayed_] { return location.parent(); });
   }

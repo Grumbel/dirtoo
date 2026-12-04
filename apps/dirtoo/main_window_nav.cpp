@@ -212,10 +212,38 @@ void MainWindow::on_go_parent()
     directory_pane_->go_parent();
     return;
   }
-  // Location bar treats ?filter= / ?search= as the tip segment. Parent should
-  // strip that tip first (stay on the same path) before walking the filesystem.
-  if (!location_.filter_query().empty() || !location_.search_query().empty()) {
-    location_chrome_.clear_query_tip();
+  // Filter and search are listing modifiers. Up clears them and stays put;
+  // the next Up walks the directory. A remembered breadcrumb query tip is
+  // dropped too, so it does not follow the parent and look like another directory.
+  const bool query_active = !location_.filter_query().empty() || !location_.search_query().empty()
+      || !filter_search_.filter_text().isEmpty()
+      || !filter_search_.search_text().trimmed().isEmpty()
+      || search_session_.active;
+  location_chrome_.clear_query_tip();
+  if (query_active) {
+    if (filter_apply_timer_ != nullptr) {
+      filter_apply_timer_->stop();
+    }
+    list_workers_.next_filter_generation();
+    stop_search();
+    search_session_.active = false;
+    search_session_.results.clear();
+    filter_search_.set_search_visible(false);
+    if (auto* edit = filter_search_.filter_edit()) {
+      edit->blockSignals(true);
+      edit->clear();
+      edit->blockSignals(false);
+    }
+    if (auto* edit = filter_search_.search_edit()) {
+      edit->blockSignals(true);
+      edit->clear();
+      edit->blockSignals(false);
+    }
+    collection_.set_name_filter({});
+    if (quick_filter_bar_ != nullptr) {
+      quick_filter_bar_->set_active_expression({});
+    }
+    update_filter_chrome(false);
     open_location(location_.with_filter_and_search({}, {}));
     return;
   }

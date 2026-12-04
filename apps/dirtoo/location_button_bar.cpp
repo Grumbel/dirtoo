@@ -235,7 +235,13 @@ void LocationButtonBar::set_location(const fs::Location& location)
   location_ = location;
   update_query_tip(location);
 
-  if (index_of_path(location) >= 0) {
+  // Same path (filter/search chip toggled): keep the buttons. An ancestor that
+  // is already a segment is a real navigation — drop the deeper buttons or the
+  // bar stays on the old directory after Up / a parent-segment click.
+  const int idx = index_of_path(location);
+  const bool already_tip =
+      idx >= 0 && idx + 1 == static_cast<int>(buttons_.size());
+  if (already_tip) {
     update_current_highlight();
     sync_query_indicator();
     return;

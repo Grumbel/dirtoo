@@ -450,8 +450,8 @@ Location Location::parent() const
     return {};
   }
   // Path parent only — ?filter= / ?search= are listing modifiers, not a path
-  // level. The location bar keeps a remembered query tip so go-up still leaves
-  // the filter chip for forward navigation (see LocationButtonBar).
+  // level. Go-up clears them in the window before calling parent(); the
+  // location bar may still show a query chip while the path is unchanged.
   if (protocol_ == "archive") {
     if (entry_.empty() || entry_ == "." || entry_ == "/") {
       // Leave archive → parent directory of the archive file.
