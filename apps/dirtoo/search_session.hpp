@@ -13,6 +13,9 @@ namespace dirtoo::app {
 /// In-progress recursive search accumulation (UI-side batching).
 struct SearchSession {
   bool active = false;
+  /// User changed sort while hits were still arriving. Sort again when the
+  /// search stops so late matches join the chosen order.
+  bool resort_when_idle = false;
   std::vector<fs::FileInfo> results;
   std::vector<fs::FileInfo> batch;
   quint64 status_matched = 0;
@@ -20,6 +23,7 @@ struct SearchSession {
   void clear()
   {
     active = false;
+    resort_when_idle = false;
     results.clear();
     batch.clear();
     status_matched = 0;

@@ -8,13 +8,19 @@
 #include <QHeaderView>
 #include "dirtoo/collection/file_collection.hpp"
 
+#include <algorithm>
+#include <unordered_map>
+
 namespace dirtoo::app {
 
 void MainWindow::request_async_sort()
 {
-  // Content filters own visible_ via FilterWorker. Sorting must not call
-  // replace_items_sorted → rebuild_visible (GUI content I/O / wipe filter).
-  if (filter_runs_on_worker()) {
+  // Search paints an explicit visible list. A content filter must not take
+  // that path: its finished handler ignores search sessions, so the click
+  // would update the indicator and leave discovery order in place.
+  if (search_session_.active) {
+    flush_search_batch();
+  } else if (filter_runs_on_worker()) {
     collection_.sort_items_only();
     request_async_filter(/*keep_previous_visible=*/true);
     return;
@@ -39,7 +45,53 @@ void MainWindow::request_async_sort()
 
 void MainWindow::on_sort_finished(quint64 generation, std::vector<fs::FileInfo> items)
 {
-  if (generation != list_workers_.sort_generation() || search_session_.active) {
+  if (generation != list_workers_.sort_generation()) {
+    return;
+  }
+  if (search_session_.active) {
+    // The worker sorted a snapshot. Hits that arrived while it ran stay in
+    // arrival order after the sorted rows; replacing the collection with the
+    // snapshot would drop them.
+    std::unordered_map<std::string, std::size_t> rank;
+    rank.reserve(items.size());
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      rank.emplace(items[i].path().string(), i);
+    }
+    auto current = collection_.items();
+    const bool missing = std::ranges::any_of(current, [&](const fs::FileInfo& fi) {
+      return !rank.contains(fi.path().string());
+    });
+    std::ranges::stable_sort(current, [&](const fs::FileInfo& a, const fs::FileInfo& b) {
+      const auto ia = rank.find(a.path().string());
+      const auto ib = rank.find(b.path().string());
+      const auto ra = ia == rank.end() ? rank.size() : ia->second;
+      const auto rb = ib == rank.end() ? rank.size() : ib->second;
+      return ra < rb;
+    });
+    if (filter_runs_on_worker()) {
+      auto visible = collection_.visible_items();
+      std::ranges::stable_sort(visible, [&](const fs::FileInfo& a, const fs::FileInfo& b) {
+        const auto ia = rank.find(a.path().string());
+        const auto ib = rank.find(b.path().string());
+        const auto ra = ia == rank.end() ? rank.size() : ia->second;
+        const auto rb = ib == rank.end() ? rank.size() : ib->second;
+        return ra < rb;
+      });
+      collection_.replace_visible(std::move(visible));
+    } else {
+      collection_.replace_items_sorted(std::move(current));
+    }
+    refresh_list_preserving_selection();
+    set_view_stale(false);
+    set_status(QStringLiteral("%1 items").arg(collection_.visible_items().size()));
+    request_thumbnails_for_visible();
+    if (missing) {
+      if (search_controller_.is_running()) {
+        search_session_.resort_when_idle = true;
+      } else {
+        request_async_sort();
+      }
+    }
     return;
   }
   // match_/filter and show_hidden stay; only item order changes.

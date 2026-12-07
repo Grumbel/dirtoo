@@ -301,6 +301,7 @@ void MainWindow::on_search_submitted()
   search_session_.results.clear();
   search_session_.batch.clear();
   search_session_.status_matched = 0;
+  search_session_.resort_when_idle = false;
   search_session_.active = true;
   dismiss_directory_load();
   // Drop prior-directory thumb state so search hits are not stuck behind
@@ -446,6 +447,10 @@ void MainWindow::on_search_finished(quint64 matched, quint64 visited, const QStr
   }
   // Thread lifecycle owned by SearchController.
   // Keep search_session_.active true so directory watcher does not wipe results until user navigates.
+  if (search_session_.resort_when_idle) {
+    search_session_.resort_when_idle = false;
+    request_async_sort();
+  }
 }
 
 void MainWindow::on_clear_filter()
