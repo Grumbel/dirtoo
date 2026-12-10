@@ -3,6 +3,8 @@
 
 #include "dirtoo/fs/location.hpp"
 
+#include <cstdlib>
+
 #include <catch2/catch_test_macros.hpp>
 
 TEST_CASE("Location from_path and parent", "[location]")
@@ -128,6 +130,24 @@ TEST_CASE("from_human preserves archive payload", "[location]")
   const auto f = dirtoo::fs::Location::from_human("/tmp/plain");
   REQUIRE(f.is_file());
   REQUIRE_FALSE(f.is_archive());
+}
+
+TEST_CASE("from_human expands a leading tilde", "[location]")
+{
+  const char* home_env = std::getenv("HOME");
+  REQUIRE(home_env != nullptr);
+  const auto home = dirtoo::fs::Location::from_path(home_env);
+
+  REQUIRE(dirtoo::fs::Location::from_human("~").as_path() == home.as_path());
+  REQUIRE(dirtoo::fs::Location::from_human("~/").as_path() == home.as_path());
+  REQUIRE(dirtoo::fs::Location::from_human("~/games").as_path() == home.as_path() / "games");
+
+  const auto filtered = dirtoo::fs::Location::from_human("~/games?filter=foo");
+  REQUIRE(filtered.as_path() == home.as_path() / "games");
+  REQUIRE(filtered.filter_query() == "foo");
+
+  // A tilde that is not the leading path component is kept literally.
+  REQUIRE(dirtoo::fs::Location::from_human("/tmp/~/x").as_path() == "/tmp/~/x");
 }
 
 TEST_CASE("Location tag:// protocol", "[location]")

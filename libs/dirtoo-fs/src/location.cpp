@@ -5,10 +5,25 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <stdexcept>
 
 namespace dirtoo::fs {
 namespace {
+
+/// Expand a leading `~` / `~/` to $HOME, as a shell would. `~user` is left
+/// alone. Without HOME the text is returned unchanged.
+std::string expand_tilde(std::string_view text)
+{
+  if (text.empty() || text[0] != '~' || (text.size() > 1 && text[1] != '/')) {
+    return std::string{text};
+  }
+  const char* home = std::getenv("HOME");
+  if (home == nullptr || *home == '\0') {
+    return std::string{text};
+  }
+  return std::string{home} + std::string{text.substr(1)};
+}
 
 /// Collapse `.` / `..` and drop a trailing directory separator so
 /// `/path/foo` and `/path/foo/` are the same Location key (bookmarks, history).
@@ -354,8 +369,11 @@ Location Location::from_url(std::string_view url)
   return loc;
 }
 
-Location Location::from_human(std::string_view text)
+Location Location::from_human(std::string_view input)
 {
+  // `~/games` typed in the location bar must not become `$PWD/~/games`.
+  const std::string expanded = expand_tilde(input);
+  const std::string_view text = expanded;
   if (text.empty() || text == ".") {
     return from_path(std::filesystem::current_path());
   }
