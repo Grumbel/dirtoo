@@ -66,6 +66,9 @@ Manager, and open “everything with this tag” from there.
 Folders can show a montage of children. Force a reload when something looks
 stale.
 
+The **Sort** toolbar button shows the current sort key. Its dropdown and
+the **Sort** menu reflect the saved key and direction on startup.
+
 **Live updates** never reshuffle the list: when files change on disk (a
 running download, a log), rows update in place and new files are appended at
 the end. The **Reload** button gets an orange dot when the order or filter is

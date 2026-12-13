@@ -71,6 +71,8 @@ qt_add_library(dirtoo-app-gui STATIC
   main_window_load.cpp
   main_window_ops.cpp
   main_window_sort.cpp
+  sort_menu_actions.cpp
+  sort_menu_actions.hpp
   main_window_actions.cpp
   main_window_context.cpp
   main_window_location.cpp

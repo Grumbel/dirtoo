@@ -5,6 +5,7 @@
 
 #include "archive_listing.hpp"
 #include "clipboard.hpp"
+#include "sort_menu_actions.hpp"
 #include "dirtoo/archive/archive_index.hpp"
 #include "dirtoo/archive/archive_manager.hpp"
 #include "dirtoo/collection/file_collection.hpp"
@@ -392,7 +393,8 @@ private:
   collection::SortKey sort_key_ = collection::SortKey::Name;
   bool sort_ascending_ = true;
   void apply_sort_key(collection::SortKey key, bool toggle_if_same);
-  void update_sort_toolbar_label();
+  void apply_sort_order(bool ascending);
+  void sync_sort_controls();
   ViewMode view_mode_ = ViewMode::Detail;
 
   ViewZoom zoom_;
@@ -468,7 +470,9 @@ private:
   QAction* relative_icons_act_ = nullptr;
   QAction* treemap_act_ = nullptr;
   QAction* small_icons_act_ = nullptr;
-  QToolButton* sort_toolbar_btn_ = nullptr;
+  SortMenuActions toolbar_sort_;
+  SortMenuActions menubar_sort_;
+  QAction* directories_first_action_ = nullptr;
   QToolButton* group_toolbar_btn_ = nullptr;
   QAction* crop_thumbnails_act_ = nullptr;
   QAction* show_hidden_act_ = nullptr;

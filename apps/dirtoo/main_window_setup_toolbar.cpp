@@ -111,63 +111,14 @@ void MainWindow::setup_toolbar()
 
   // Sort / Group popup buttons — show current choice like a combo box.
   {
-  sort_toolbar_btn_ = new QToolButton(toolbar);
-  auto* sort_btn = sort_toolbar_btn_;
-  sort_btn->setIcon(theme_icon("view-sort-ascending", "view-sort"));
+  auto* sort_btn = new QToolButton(toolbar);
   sort_btn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  sort_btn->setText(QStringLiteral("Name"));
   sort_btn->setToolTip(QStringLiteral("Sort"));
   sort_btn->setPopupMode(QToolButton::InstantPopup);
   auto* sort_menu = new QMenu(sort_btn);
-  auto* sort_group = new QActionGroup(sort_btn);
-  sort_group->setExclusive(true);
-  auto add_sort = [&](const QString& title, dirtoo::collection::SortKey key, bool checked) {
-    auto* act = sort_menu->addAction(title);
-    act->setCheckable(true);
-    act->setChecked(checked);
-    sort_group->addAction(act);
-    connect(act, &QAction::triggered, this, [this, key] {
-      apply_sort_key(key, /*toggle_if_same=*/false);
-    });
-  };
-  add_sort(QStringLiteral("Name"), dirtoo::collection::SortKey::Name, true);
-  add_sort(QStringLiteral("Size"), dirtoo::collection::SortKey::Size, false);
-  add_sort(QStringLiteral("Modified"), dirtoo::collection::SortKey::Modified, false);
-  add_sort(QStringLiteral("Type"), dirtoo::collection::SortKey::Type, false);
-  sort_menu->addSeparator();
-  add_sort(QStringLiteral("Width"), dirtoo::collection::SortKey::Width, false);
-  add_sort(QStringLiteral("Height"), dirtoo::collection::SortKey::Height, false);
-  add_sort(QStringLiteral("Dimensions"), dirtoo::collection::SortKey::Resolution, false);
-  add_sort(QStringLiteral("Aspect"), dirtoo::collection::SortKey::AspectRatio, false);
-  add_sort(QStringLiteral("Duration"), dirtoo::collection::SortKey::Duration, false);
-  add_sort(QStringLiteral("FPS"), dirtoo::collection::SortKey::Framerate, false);
-  sort_menu->addSeparator();
-  auto* asc = sort_menu->addAction(QStringLiteral("Ascending"));
-  asc->setCheckable(true);
-  asc->setChecked(true);
-  connect(asc, &QAction::triggered, this, [this, asc] {
-    sort_ascending_ = true;
-    collection_.sorter().set_ascending(true);
-    asc->setChecked(true);
-    if (tree_view_ != nullptr && tree_view_->header() != nullptr) {
-      tree_view_->header()->setSortIndicator(
-          tree_view_->header()->sortIndicatorSection(), Qt::AscendingOrder);
-    }
-    request_async_sort();
-  });
-  auto* desc = sort_menu->addAction(QStringLiteral("Descending"));
-  desc->setCheckable(true);
-  connect(desc, &QAction::triggered, this, [this, desc, asc] {
-    sort_ascending_ = false;
-    collection_.sorter().set_ascending(false);
-    desc->setChecked(true);
-    asc->setChecked(false);
-    if (tree_view_ != nullptr && tree_view_->header() != nullptr) {
-      tree_view_->header()->setSortIndicator(
-          tree_view_->header()->sortIndicatorSection(), Qt::DescendingOrder);
-    }
-    request_async_sort();
-  });
+  toolbar_sort_.populate(*sort_menu, sort_btn,
+      [this](collection::SortKey key) { apply_sort_key(key, false); },
+      [this](bool ascending) { apply_sort_order(ascending); });
   sort_btn->setMenu(sort_menu);
   toolbar->addWidget(sort_btn);
   }

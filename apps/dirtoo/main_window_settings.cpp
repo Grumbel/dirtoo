@@ -89,7 +89,7 @@ void MainWindow::restore_settings()
     sort_ascending_ = s.sort_ascending;
     collection_.sorter().set_key(sk);
     collection_.sorter().set_ascending(s.sort_ascending);
-    update_sort_toolbar_label();
+    sync_sort_controls();
   }
   {
     collection::GroupMode gm = collection::GroupMode::None;
@@ -584,7 +584,7 @@ void MainWindow::apply_settings(const AppSettings& s)
     sort_ascending_ = s.sort_ascending;
     collection_.sorter().set_key(sk);
     collection_.sorter().set_ascending(s.sort_ascending);
-    update_sort_toolbar_label();
+    sync_sort_controls();
     request_async_sort();
   }
   {

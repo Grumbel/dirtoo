@@ -35,39 +35,14 @@ namespace dirtoo::app {
 void MainWindow::setup_sort_menu()
 {
   auto* sort_menu = menuBar()->addMenu(QStringLiteral("&Sort"));
-  auto* sort_group = new QActionGroup(this);
-  sort_group->setExclusive(true);
-  auto add_sort = [&](const QString& title, dirtoo::collection::SortKey key, bool checked = false) {
-    auto* act = sort_menu->addAction(title);
-    act->setCheckable(true);
-    act->setChecked(checked);
-    sort_group->addAction(act);
-    connect(act, &QAction::triggered, this, [this, key] {
-      apply_sort_key(key, /*toggle_if_same=*/false);
-    });
-    return act;
-  };
-  add_sort(QStringLiteral("By Name"), dirtoo::collection::SortKey::Name, true);
-  add_sort(QStringLiteral("By Size"), dirtoo::collection::SortKey::Size);
-  add_sort(QStringLiteral("By Extension"), dirtoo::collection::SortKey::Extension);
-  add_sort(QStringLiteral("By Date"), dirtoo::collection::SortKey::Modified);
-  add_sort(QStringLiteral("By Type"), dirtoo::collection::SortKey::Type);
-  sort_menu->addSeparator();
-  add_sort(QStringLiteral("By Width"), dirtoo::collection::SortKey::Width);
-  add_sort(QStringLiteral("By Height"), dirtoo::collection::SortKey::Height);
-  add_sort(QStringLiteral("By Resolution"), dirtoo::collection::SortKey::Resolution);
-  add_sort(QStringLiteral("By Aspect Ratio"), dirtoo::collection::SortKey::AspectRatio);
-  add_sort(QStringLiteral("By Duration"), dirtoo::collection::SortKey::Duration);
-  add_sort(QStringLiteral("By Framerate"), dirtoo::collection::SortKey::Framerate);
-  sort_menu->addSeparator();
-  add_sort(QStringLiteral("By Permissions"), dirtoo::collection::SortKey::Permissions);
-  add_sort(QStringLiteral("Random Shuffle"), dirtoo::collection::SortKey::Random);
-  sort_menu->addSeparator();
+  menubar_sort_.populate(*sort_menu, nullptr,
+      [this](collection::SortKey key) { apply_sort_key(key, false); },
+      [this](bool ascending) { apply_sort_order(ascending); });
   {
     auto* act = sort_menu->addAction(theme_icon("folder"), QStringLiteral("Directories First"));
     act->setCheckable(true);
-    act->setChecked(true);
-    connect(act, &QAction::toggled, this, [this](bool on) {
+    directories_first_action_ = act;
+    connect(act, &QAction::triggered, this, [this](bool on) {
       collection_.sorter().set_directories_first(on);
       {
         AppSettings s = load_settings();
@@ -77,21 +52,6 @@ void MainWindow::setup_sort_menu()
       request_async_sort();
     });
   }
-  {
-    auto* act = sort_menu->addAction(QStringLiteral("Reverse Order"));
-    act->setCheckable(true);
-    connect(act, &QAction::toggled, this, [this](bool on) {
-      sort_ascending_ = !on;
-      collection_.sorter().set_ascending(!on);
-      {
-        AppSettings s = load_settings();
-        s.sort_ascending = sort_ascending_;
-        save_settings(s);
-      }
-      request_async_sort();
-    });
-  }
-
 }
 
 } // namespace dirtoo::app

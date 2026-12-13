@@ -859,6 +859,7 @@ Keep: `predicates_name/media/fuzzy/meta/content/misc.cpp` and `predicates_detail
       (was likely selection-clear on right-click; preserved multi-select + explicit Properties)
 - [x] Rename dialog doesn't open up
       (same selection fix as Properties)
+- [x] Synchronize the Sort toolbar and menu checks on restore and sort changes.
 - [x] sort and group-by used to have buttons in the toolbar
 - [x] the rendering of group-by looks like a hack, if there isn't an
       obviously better way, leave it like that

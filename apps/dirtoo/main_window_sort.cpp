@@ -109,29 +109,43 @@ void MainWindow::on_sort_finished(quint64 generation, std::vector<fs::FileInfo> 
 
 void MainWindow::apply_sort_key(collection::SortKey key, bool toggle_if_same)
 {
-  if (toggle_if_same && sort_key_ == key) {
-    sort_ascending_ = !sort_ascending_;
-  } else {
-    sort_key_ = key;
-    sort_ascending_ = true;
-  }
+  const bool ascending = (toggle_if_same && sort_key_ == key) ? !sort_ascending_ : true;
+  sort_key_ = key;
   collection_.sorter().set_key(key);
   if (key == collection::SortKey::Random) {
     collection_.sorter().reshuffle();  // choosing "Random" (again) deals a new order
   }
-  collection_.sorter().set_ascending(sort_ascending_);
+  apply_sort_order(ascending);
+}
+
+void MainWindow::apply_sort_order(bool ascending)
+{
+  sort_ascending_ = ascending;
+  collection_.sorter().set_ascending(ascending);
   {
     AppSettings s = load_settings();
     s.sort_key = sort_key_to_settings_string(sort_key_);
     s.sort_ascending = sort_ascending_;
     save_settings(s);
   }
-  update_sort_toolbar_label();
+  sync_sort_controls();
+  request_async_sort();
+}
+
+void MainWindow::sync_sort_controls()
+{
+  toolbar_sort_.sync(sort_key_, sort_ascending_);
+  menubar_sort_.sync(sort_key_, sort_ascending_);
+  directories_first_action_->setChecked(collection_.sorter().directories_first());
   if (tree_view_ != nullptr && tree_view_->header() != nullptr) {
+    if (sort_key_ == collection::SortKey::Random || sort_key_ == collection::SortKey::Permissions) {
+      tree_view_->header()->setSortIndicatorShown(false);
+      return;
+    }
     tree_view_->header()->setSortIndicatorShown(true);
     // Map SortKey → visible FileListColumn for indicator when possible.
     int section = static_cast<int>(FileListColumn::Name);
-    switch (key) {
+    switch (sort_key_) {
     case collection::SortKey::Size:
       section = static_cast<int>(FileListColumn::Size);
       break;
@@ -167,52 +181,6 @@ void MainWindow::apply_sort_key(collection::SortKey key, bool toggle_if_same)
     tree_view_->header()->setSortIndicator(
         section, sort_ascending_ ? Qt::AscendingOrder : Qt::DescendingOrder);
   }
-  request_async_sort();
-}
-
-void MainWindow::update_sort_toolbar_label()
-{
-  if (sort_toolbar_btn_ == nullptr) {
-    return;
-  }
-  QString title = QStringLiteral("Name");
-  switch (sort_key_) {
-  case collection::SortKey::Size:
-    title = QStringLiteral("Size");
-    break;
-  case collection::SortKey::Modified:
-    title = QStringLiteral("Modified");
-    break;
-  case collection::SortKey::Type:
-  case collection::SortKey::Extension:
-    title = QStringLiteral("Type");
-    break;
-  case collection::SortKey::Width:
-    title = QStringLiteral("Width");
-    break;
-  case collection::SortKey::Height:
-    title = QStringLiteral("Height");
-    break;
-  case collection::SortKey::Resolution:
-    title = QStringLiteral("Dimensions");
-    break;
-  case collection::SortKey::AspectRatio:
-    title = QStringLiteral("Aspect");
-    break;
-  case collection::SortKey::Duration:
-    title = QStringLiteral("Duration");
-    break;
-  case collection::SortKey::Framerate:
-    title = QStringLiteral("FPS");
-    break;
-  case collection::SortKey::Random:
-    title = QStringLiteral("Random");
-    break;
-  default:
-    title = QStringLiteral("Name");
-    break;
-  }
-  sort_toolbar_btn_->setText(title);
 }
 
 void MainWindow::on_header_clicked(int section)
