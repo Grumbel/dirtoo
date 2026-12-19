@@ -28,7 +28,9 @@ void usage()
                "  -V, --version       Print version and exit\n"
                "  -h, --help\n\n"
                "Placeholders: {filename} {width} {height} {resolution}\n"
-               "  {duration} {hours} {minutes} {seconds} {framerate} {pages} {file_count}\n";
+               "  {duration} {hours} {minutes} {seconds} {framerate} {pages} {file_count}\n"
+               "  {hours}, {minutes} and {seconds} are zero-padded (00:03:07).\n"
+               "Default: {hours}:{minutes}:{seconds}  {framerate}fps  {resolution}  {filename}\n";
 }
 
 struct Fields {
@@ -80,6 +82,13 @@ Fields from_info(const std::filesystem::path& path, const dirtoo::filter::MediaI
   return f;
 }
 
+std::string pad2(int value)
+{
+  std::ostringstream os;
+  os << std::setw(2) << std::setfill('0') << value;
+  return os.str();
+}
+
 std::string replace_all(std::string s, std::string_view key, std::string_view value)
 {
   for (;;) {
@@ -108,9 +117,9 @@ std::string format_line(const std::string& fmt, const Fields& f)
   out = replace_all(out, "{height}", std::to_string(f.height));
   out = replace_all(out, "{resolution}", res.str());
   out = replace_all(out, "{duration}", std::to_string(f.duration_ms / 1000.0));
-  out = replace_all(out, "{hours}", std::to_string(hours));
-  out = replace_all(out, "{minutes}", std::to_string(minutes));
-  out = replace_all(out, "{seconds}", std::to_string(seconds));
+  out = replace_all(out, "{hours}", pad2(hours));
+  out = replace_all(out, "{minutes}", pad2(minutes));
+  out = replace_all(out, "{seconds}", pad2(seconds));
   out = replace_all(out, "{framerate}", fps.str());
   out = replace_all(out, "{pages}", std::to_string(f.pages));
   out = replace_all(out, "{file_count}", std::to_string(f.file_count));
@@ -151,7 +160,7 @@ void write_json_object(std::ostream& out, const Fields& f)
 }
 
 const char* kDefaultFmt =
-    "{hours}h:{minutes}m:{seconds}s  {framerate}fps  {resolution}  {filename}\n";
+    "{hours}:{minutes}:{seconds}  {framerate}fps  {resolution}  {filename}\n";
 
 } // namespace
 

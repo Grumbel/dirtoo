@@ -10,6 +10,21 @@ dt-mediainfo \- print media metadata for files
 .SH DESCRIPTION
 Probe image/video/audio files and print metadata such as dimensions,
 duration, and framerate (via the dirtoo media probe / ffprobe integration).
+The default line prints duration as zero-padded
+.I HH:MM:SS
+(for example
+.IR 00:03:07 ),
+then framerate, resolution and filename.
+Custom
+.BR \-p " / " \-\-println
+and
+.BR \-P " / " \-\-print
+formats zero-pad
+.BR {hours} ,
+.BR {minutes}
+and
+.B {seconds}
+to at least two digits.
 .SH OPTIONS
 .TP
 .BR \-h ", " \-\-help
