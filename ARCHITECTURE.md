@@ -296,6 +296,10 @@ renderer class.
 defaults/associations, and also scans `.desktop` `MimeType=` fields so
 registered applications appear even when mime cache entries are sparse.
 
+For double-click and Enter, `open_default` uses GIO on the I/O pool to
+launch the configured desktop entry or the file's default handler. The GUI
+records the launched application's ID, name and icon in Open History.
+
 ### 5.8 Workers (GUI process)
 
 All inherit `QObject` and run on a worker thread or `QtConcurrent`/`QThread`

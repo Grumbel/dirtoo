@@ -208,6 +208,7 @@
             dirtoo-watcher
             dirtoo-thumbnail
             dirtoo-archive
+            pkgs.glib
             pkgs.qt6.qtbase
             pkgs.qt6.qtsvg
             pkgs.catch2_3
@@ -335,7 +336,7 @@
         devDeps = with pkgs; [
           cmake ninja pkg-config
           qt6.qtbase qt6.qtsvg qt6.qttools
-          libarchive sqlite openssl catch2_3
+          glib libarchive sqlite openssl catch2_3
         ];
         # Runtime tools the packaged GUI propagates (archive/media helpers).
         devRuntime = with pkgs; [ ffmpeg poppler-utils ];

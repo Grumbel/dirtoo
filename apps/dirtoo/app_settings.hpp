@@ -52,7 +52,7 @@ struct AppSettings {
   /// Size display units: "si" (kB/MB, base 1000) or "iec" (KiB/MiB, base 1024).
   QString size_units = QStringLiteral("si");
   /// Preferred desktop application id for double-click open (e.g. "org.gnome.gedit.desktop").
-  /// Empty = system default via xdg / QDesktopServices.
+  /// Empty = the desktop's default MIME handler, resolved by GIO.
   QString default_open_desktop_id;
   /// How to hash large files in Checksum dialog / before tagging:
   /// "full" always full SHA-256; "quick" prefer sample hash when over threshold;

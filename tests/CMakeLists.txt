@@ -17,6 +17,7 @@ add_executable(dirtoo-tests
   test_archive_extract.cpp
   test_directory_watcher.cpp
   test_desktop_entry.cpp
+  test_open_with.cpp
   test_atomic_write.cpp
   test_path_completion.cpp
   test_thread_util.cpp

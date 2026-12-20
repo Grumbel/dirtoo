@@ -22,7 +22,6 @@
 #include <QScrollBar>
 #include <QTextStream>
 #include <QFile>
-#include <QDesktopServices>
 #include <QUrl>
 #include <filesystem>
 #include <set>
@@ -67,22 +66,6 @@ void MainWindow::activate_file(const fs::FileInfo& fi, const fs::Location& direc
       open_location(fs::Location::from_path(fi.path()));
       return;
     }
-    if (fs::looks_like_archive(fi.path())) {
-      open_location(fs::Location::from_archive(fi.path(), {}));
-      return;
-    }
-    if (!open_default(OpenTarget{fi.path(), false})) {
-      const QString msg = QStringLiteral("Could not open %1")
-                              .arg(QString::fromStdString(fi.basename()));
-      set_status(msg);
-      if (message_area_ != nullptr) {
-        message_area_->show_error(msg);
-      }
-    } else if (model_ != nullptr) {
-      model_->flash_launch(QString::fromStdString(fi.path().string()));
-      set_status(QStringLiteral("Opening %1…").arg(QString::fromStdString(fi.basename())));
-    }
-    return;
   }
 
   if (fi.is_directory()) {
@@ -92,7 +75,27 @@ void MainWindow::activate_file(const fs::FileInfo& fi, const fs::Location& direc
     } else {
       open_location(fi.location());
     }
-  } else if (directory.is_archive()) {
+    return;
+  }
+
+  const QString name = QString::fromStdString(fi.basename());
+  const QString model_key = QString::fromStdString(fi.path().string());
+  const auto on_opened = [this, name, model_key](const QString& error) {
+    if (!error.isEmpty()) {
+      const QString msg = QStringLiteral("Could not open %1: %2").arg(name, error);
+      set_status(msg);
+      if (message_area_ != nullptr) {
+        message_area_->show_error(msg);
+      }
+    } else {
+      if (model_ != nullptr) {
+        model_->flash_launch(model_key);
+      }
+      set_status(QStringLiteral("Opening %1…").arg(name));
+    }
+  };
+
+  if (directory.is_archive()) {
     // Extract single member then open with the default application.
     // Cache under XDG cache (dirtoo-open); pruned by age/size at startup.
     const auto member = directory.entry_path().empty()
@@ -101,8 +104,6 @@ void MainWindow::activate_file(const fs::FileInfo& fi, const fs::Location& direc
     const auto archive_file = directory.as_path();
     const auto cache_root = archive_member_cache_root("dirtoo-open");
     const auto dest = archive_member_dest_dir(cache_root, archive_file);
-    const QString name = QString::fromStdString(fi.basename());
-    const QString model_key = QString::fromStdString(fi.path().string());
     // Reads the archive (possibly on a slow drive) — extract off the GUI thread.
     set_status(QStringLiteral("Extracting %1…").arg(name));
     run_io(
@@ -110,7 +111,7 @@ void MainWindow::activate_file(const fs::FileInfo& fi, const fs::Location& direc
         [archive_file, member, dest] {
           return ensure_archive_member_extracted(archive_file, member, dest);
         },
-        [this, name, model_key](std::optional<std::filesystem::path> extracted) {
+        [this, name, on_opened](std::optional<std::filesystem::path> extracted) {
           if (!extracted) {
             QMessageBox::warning(this, QStringLiteral("Archive"),
                                  QStringLiteral("Could not extract %1 from the archive.").arg(name));
@@ -118,27 +119,14 @@ void MainWindow::activate_file(const fs::FileInfo& fi, const fs::Location& direc
           }
           if (fs::looks_like_archive(*extracted)) {
             open_location(fs::Location::from_archive(*extracted, {}));
-          } else if (open_default(OpenTarget{*extracted, false})) {
-            if (model_ != nullptr) {
-              model_->flash_launch(model_key);
-            }
-            set_status(QStringLiteral("Opening %1…").arg(name));
+          } else {
+            open_default(this, *extracted, on_opened);
           }
         });
   } else if (fs::looks_like_archive(fi.path())) {
     open_location(fs::Location::from_archive(fi.path(), {}));
   } else {
-    if (!open_default(OpenTarget{fi.path(), false})) {
-      const QString msg = QStringLiteral("Could not open %1")
-                              .arg(QString::fromStdString(fi.basename()));
-      set_status(msg);
-      if (message_area_ != nullptr) {
-        message_area_->show_error(msg);
-      }
-    } else if (model_ != nullptr) {
-      model_->flash_launch(QString::fromStdString(fi.path().string()));
-      set_status(QStringLiteral("Opening %1…").arg(QString::fromStdString(fi.basename())));
-    }
+    open_default(this, fi.path(), on_opened);
   }
 }
 

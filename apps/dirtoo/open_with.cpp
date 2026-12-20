@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Ingo Ruhnke <grumbel@gmail.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// GIO headers use "signals", which Qt defines as a macro.
+#include <gio/gdesktopappinfo.h>
+
 #include "open_with.hpp"
+#include "async_io.hpp"
 #include "desktop_entry.hpp"
 
 #include "mime_util.hpp"
@@ -11,7 +15,7 @@
 #include "open_history.hpp"
 
 #include <QAction>
-#include <QDesktopServices>
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -19,14 +23,13 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMenu>
-#include <QMimeDatabase>
 #include <QProcess>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTextStream>
-#include <QUrl>
 
 #include <algorithm>
+#include <expected>
 
 namespace dirtoo::app {
 namespace {
@@ -290,6 +293,50 @@ std::vector<DesktopApp> intersect_apps(const std::vector<std::vector<DesktopApp>
   return common;
 }
 
+// Resolve and launch the actual handler. Handing a file URL to Qt can route
+// it through the portal chooser even when a MIME default is configured.
+std::expected<DesktopApp, QString> launch_default(const std::filesystem::path& path)
+{
+  g_autoptr(GFile) file = g_file_new_for_path(path.c_str());
+  GList files{file, nullptr, nullptr};
+  g_autoptr(GAppInfo) app = nullptr;
+  g_autoptr(GError) error = nullptr;
+
+  QString id = load_settings().default_open_desktop_id.trimmed();
+  if (!id.isEmpty()) {
+    if (!id.endsWith(QLatin1String(".desktop"))) {
+      id += QStringLiteral(".desktop");
+    }
+    app = G_APP_INFO(QDir::isAbsolutePath(id)
+                         ? g_desktop_app_info_new_from_filename(id.toUtf8().constData())
+                         : g_desktop_app_info_new(id.toUtf8().constData()));
+    if (!app || !g_app_info_launch(app, &files, nullptr, &error)) {
+      qWarning().noquote() << "Could not launch preferred application" << id
+                           << (error ? error->message : "Desktop entry unavailable");
+      g_clear_error(&error);
+      g_clear_object(&app);
+    }
+  }
+
+  if (!app) {
+    app = g_file_query_default_handler(file, nullptr, &error);
+    if (!app || !g_app_info_launch(app, &files, nullptr, &error)) {
+      return std::unexpected(QString::fromUtf8(error->message));
+    }
+  }
+
+  DesktopApp launched;
+  launched.id = QString::fromUtf8(g_app_info_get_id(app));
+  if (launched.id.isEmpty()) {
+    launched.id = QStringLiteral("default");
+  }
+  launched.name = QString::fromUtf8(g_app_info_get_display_name(app));
+  if (GIcon* icon = g_app_info_get_icon(app); G_IS_THEMED_ICON(icon)) {
+    launched.icon = QString::fromUtf8(g_themed_icon_get_names(G_THEMED_ICON(icon))[0]);
+  }
+  return launched;
+}
+
 } // namespace
 
 std::vector<OpenTarget> open_targets_from(const std::vector<fs::FileInfo>& files)
@@ -312,44 +359,21 @@ std::vector<OpenTarget> open_targets_from(const std::vector<std::filesystem::pat
   return out;
 }
 
-bool open_default(const OpenTarget& target)
+void open_default(QObject* context, const std::filesystem::path& path,
+                  std::function<void(const QString&)> done)
 {
-  const std::filesystem::path& path = target.path;
-  // Optional Preferences override: fixed desktop application id.
-  const AppSettings settings = load_settings();
-  const QString preferred_id = settings.default_open_desktop_id.trimmed();
-  if (!preferred_id.isEmpty()) {
-    DesktopApp preferred = parse_desktop_file(find_desktop_file(preferred_id));
-    if (preferred.exec.isEmpty()) {
-      // Try MIME association lists in case the id is listed without a full parse path.
-      for (const auto& a : associated_apps_for_paths({target})) {
-        if (a.id == preferred_id) {
-          preferred = a;
-          break;
-        }
-      }
-    }
-    if (!preferred.exec.isEmpty() && launch_desktop_app(preferred, {path})) {
-      return true; // launch_desktop_app already records open history
-    }
-    // Preferred app failed; fall through to system default.
-  }
-
-  const bool ok =
-      QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdString(path.string())));
-  if (ok) {
-    QString app_id = QStringLiteral("default");
-    QString app_name = QStringLiteral("Default application");
-    QString app_icon;
-    const auto defaults = default_apps_for_paths({target});
-    if (!defaults.empty()) {
-      app_id = defaults.front().id;
-      app_name = defaults.front().name;
-      app_icon = defaults.front().icon;
-    }
-    open_history().record_open(app_id, app_name, app_icon, {path});
-  }
-  return ok;
+  run_io(context, [path] { return launch_default(path); },
+         [path, done = std::move(done)](std::expected<DesktopApp, QString> result) {
+           if (result) {
+             open_history().record_open(result->id, result->name, result->icon, {path});
+           } else {
+             qWarning().noquote() << "Could not open" << QString::fromStdString(path.string())
+                                  << result.error();
+           }
+           if (done) {
+             done(result ? QString{} : result.error());
+           }
+         });
 }
 
 bool open_in_terminal(const std::filesystem::path& directory)

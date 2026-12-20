@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Ingo Ruhnke <grumbel@gmail.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-unix-2.0)
+
 # Pieces shared with the unit tests, compiled once.
 add_library(dirtoo-app-core STATIC
   clipboard.cpp
@@ -220,6 +223,7 @@ target_link_libraries(dirtoo-app-gui
     Qt6::Svg
     SQLite3::SQLite3
   PRIVATE
+    PkgConfig::GIO
     dirtoo_warnings
 )
 target_include_directories(dirtoo-app-gui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

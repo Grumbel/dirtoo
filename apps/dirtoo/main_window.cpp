@@ -49,7 +49,6 @@
 #include <QFileDialog>
 #include <QTextStream>
 #include <QMouseEvent>
-#include <QDesktopServices>
 #include <QDebug>
 #include <QDir>
 #include <QStandardPaths>

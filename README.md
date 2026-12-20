@@ -92,6 +92,11 @@ Press **Ctrl+K** to focus the active pane’s filter. Right-click in either pane
 its own files or directory. File management shortcuts apply to the main view
 on the right. Press **F5** to refresh both panes.
 
+**Double-click a file or press Enter** to launch the desktop’s default
+application for its type. To override this for all files, set **Default open
+app** in **Preferences → Files**. For a one-time choice, right-click the file
+and use **Open with…**. Supported archives open inside dirtoo.
+
 **Places, bookmarks, and devices** sit in the sidebar. Bookmarks are grouped
 under their own heading. Toggle the current location from the location bar
 button or **Ctrl+D**.
@@ -102,7 +107,7 @@ background; conflict handling is available when targets already exist.
 Also: Detail / Icons / Small icons views, zoom and crop/letterbox thumbnails,
 media badges, history, multi-window (**Ctrl+N**, middle-click), read-only mode
 (**Ctrl+Shift+R**), save visible file list (**Ctrl+Shift+S**), Properties,
-Open With…, and `dt-*` CLI helpers in the same tree.
+and `dt-*` CLI helpers in the same tree.
 
 ### Not in scope right now
 

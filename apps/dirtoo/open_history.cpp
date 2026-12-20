@@ -11,6 +11,7 @@
 #include "open_with.hpp"
 
 #include <QAbstractItemView>
+#include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileInfo>
@@ -142,8 +143,8 @@ void reopen_entry(const OpenHistoryEntry& e)
     return;
   }
   if (e.app_id == QLatin1String("default") || e.app_id.isEmpty()) {
-    for (const auto& t : open_targets_from(paths)) {
-      open_default(t);
+    for (const auto& path : paths) {
+      open_default(QCoreApplication::instance(), path);
     }
     return;
   }
@@ -169,8 +170,8 @@ void reopen_entry(const OpenHistoryEntry& e)
     }
   }
   // Fall back to default handler(s).
-  for (const auto& t : targets) {
-    open_default(t);
+  for (const auto& path : paths) {
+    open_default(QCoreApplication::instance(), path);
   }
 }
 
@@ -453,7 +454,7 @@ void show_open_history_dialog(QWidget* parent,
                      if (on_go_to_folder) {
                        on_go_to_folder(QString::fromStdString(dir.string()));
                      } else {
-                       open_default(OpenTarget{dir, true});
+                       open_default(QCoreApplication::instance(), dir);
                      }
                    });
   QObject::connect(clear_btn, &QPushButton::clicked, dialog, [refill, dialog] {

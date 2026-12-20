@@ -36,6 +36,8 @@ Source audit: **`AUDIT.md`** (inventory + deep review passes 2–2h, 2026-08).
 
 ### Recent polish (agent, 2026-08)
 
+- [x] Double-click and Enter launch the desktop MIME handler directly via
+      GIO on the I/O pool. The Preferences override takes precedence.
 - [x] **Highlight Unopened** (unread-style cue for never-opened files).
 - [ ] **Icon tile fill** — image centered in tile, square fills image band (width ≈ zoom size);
       meta badges keep original look; full **Colors** tab tracked below.

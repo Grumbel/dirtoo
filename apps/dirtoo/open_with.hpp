@@ -10,6 +10,7 @@
 #include <QWidget>
 
 #include <filesystem>
+#include <functional>
 #include <vector>
 
 class QMenu;
@@ -23,7 +24,6 @@ struct DesktopApp {
   QString icon; // Icon= name
 };
 
-/// Open path with the desktop default application.
 /// A path plus the type already known from the listing, so MIME lookup for
 /// application menus never has to stat or read the file on the GUI thread.
 struct OpenTarget {
@@ -36,7 +36,10 @@ struct OpenTarget {
 [[nodiscard]] std::vector<OpenTarget>
 open_targets_from(const std::vector<std::filesystem::path>& paths);
 
-bool open_default(const OpenTarget& target);
+/// Launch the preferred or system default application on the I/O pool.
+/// If context survives, done receives an empty string on success or the launch error.
+void open_default(QObject* context, const std::filesystem::path& path,
+                  std::function<void(const QString&)> done = {});
 
 /// Open directory in a terminal emulator (xdg heuristics).
 bool open_in_terminal(const std::filesystem::path& directory);
