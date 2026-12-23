@@ -6,6 +6,8 @@
 #include "dirtoo/fs/file_info.hpp"
 #include "dirtoo/fs/location.hpp"
 
+#include <unistd.h> // getpid
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <fcntl.h>
@@ -235,7 +237,7 @@ std::vector<std::string> sorted_names(std::vector<std::string> names, bool ascen
                                       dirtoo::collection::SortKey key =
                                           dirtoo::collection::SortKey::Name)
 {
-  const auto dir = fs::temp_directory_path() / "dirtoo-collection-sorted";
+  const auto dir = fs::temp_directory_path() / ("dirtoo-collection-sorted-" + std::to_string(::getpid()));
   fs::remove_all(dir);
   fs::create_directories(dir);
   for (const auto& n : names) {
