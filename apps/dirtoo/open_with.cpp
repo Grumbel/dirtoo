@@ -5,6 +5,7 @@
 #include <gio/gdesktopappinfo.h>
 
 #include "open_with.hpp"
+#include "archive_member_cache.hpp"
 #include "async_io.hpp"
 #include "desktop_entry.hpp"
 
@@ -23,6 +24,7 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMessageBox>
 #include <QProcess>
 #include <QSet>
 #include <QStandardPaths>
@@ -262,16 +264,6 @@ constexpr std::size_t kOpenWithPathSample = 64;
   return out;
 }
 
-[[nodiscard]] std::vector<std::filesystem::path> paths_of(const std::vector<OpenTarget>& targets)
-{
-  std::vector<std::filesystem::path> out;
-  out.reserve(targets.size());
-  for (const auto& t : targets) {
-    out.push_back(t.path);
-  }
-  return out;
-}
-
 std::vector<DesktopApp> intersect_apps(const std::vector<std::vector<DesktopApp>>& sets)
 {
   if (sets.empty()) {
@@ -337,14 +329,79 @@ std::expected<DesktopApp, QString> launch_default(const std::filesystem::path& p
   return launched;
 }
 
+using LocalPaths = std::expected<std::vector<std::filesystem::path>, QString>;
+
+/// Blocking: extracts archive members, so call it on the I/O pool.
+LocalPaths extract_targets(const std::vector<OpenTarget>& targets)
+{
+  const auto cache_root = archive_member_cache_root("dirtoo-open");
+  std::vector<std::filesystem::path> out;
+  out.reserve(targets.size());
+  for (const auto& t : targets) {
+    if (!t.archive_member) {
+      out.push_back(t.path);
+      continue;
+    }
+    const auto archive_file = t.archive_member->as_path();
+    const auto member = t.archive_member->entry_path();
+    if (member.empty()) {
+      out.push_back(archive_file);
+      continue;
+    }
+    auto extracted =
+        t.is_directory
+            ? ensure_archive_directory_extracted(cache_root, archive_file, member)
+            : ensure_archive_member_extracted(archive_file, member,
+                                              archive_member_dest_dir(cache_root, archive_file));
+    if (!extracted) {
+      return std::unexpected(QStringLiteral("Could not extract %1 from the archive.")
+                                 .arg(QString::fromStdString(member.string())));
+    }
+    out.push_back(std::move(*extracted));
+  }
+  return out;
+}
+
+/// with_local_paths() for GUI actions: failures are shown in a message box.
+void open_local(QWidget* parent, const std::vector<OpenTarget>& targets,
+                std::function<void(const std::vector<std::filesystem::path>&)> open)
+{
+  with_local_paths(parent, targets, [parent, open = std::move(open)](LocalPaths paths) {
+    if (paths) {
+      open(*paths);
+    } else {
+      QMessageBox::warning(parent, QStringLiteral("Archive"), paths.error());
+    }
+  });
+}
+
 } // namespace
+
+void with_local_paths(QObject* context, const std::vector<OpenTarget>& targets,
+                      std::function<void(LocalPaths)> done)
+{
+  if (std::ranges::any_of(targets, [](const auto& t) { return t.archive_member.has_value(); })) {
+    run_io(context, [targets] { return extract_targets(targets); }, std::move(done));
+    return;
+  }
+  std::vector<std::filesystem::path> paths;
+  paths.reserve(targets.size());
+  for (const auto& t : targets) {
+    paths.push_back(t.path);
+  }
+  done(std::move(paths));
+}
 
 std::vector<OpenTarget> open_targets_from(const std::vector<fs::FileInfo>& files)
 {
   std::vector<OpenTarget> out;
   out.reserve(files.size());
   for (const auto& fi : files) {
-    out.push_back(OpenTarget{fi.path(), fi.is_directory() || fi.symlink_target_is_directory()});
+    OpenTarget target{fi.path(), fi.is_directory() || fi.symlink_target_is_directory()};
+    if (fi.location().is_archive()) {
+      target.archive_member = fi.location();
+    }
+    out.push_back(std::move(target));
   }
   return out;
 }
@@ -408,10 +465,10 @@ bool open_in_terminal(const std::filesystem::path& directory)
   return false;
 }
 
-bool open_with_command_dialog(QWidget* parent, const std::vector<std::filesystem::path>& paths)
+void open_with_command_dialog(QWidget* parent, const std::vector<OpenTarget>& targets)
 {
-  if (paths.empty()) {
-    return false;
+  if (targets.empty()) {
+    return;
   }
   bool ok = false;
   const QString cmd = QInputDialog::getText(
@@ -419,27 +476,20 @@ bool open_with_command_dialog(QWidget* parent, const std::vector<std::filesystem
       QStringLiteral("Command (paths are appended as arguments):"), QLineEdit::Normal,
       QStringLiteral("xdg-open"), &ok);
   if (!ok || cmd.trimmed().isEmpty()) {
-    return false;
+    return;
   }
 
-  QStringList args;
-  for (const auto& p : paths) {
-    args << QString::fromStdString(p.string());
-  }
-
-  const QStringList parts = cmd.trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
-  if (parts.isEmpty()) {
-    return false;
-  }
-  const QString program = parts.front();
-  QStringList full_args = parts.mid(1);
-  full_args.append(args);
-  const bool launched = QProcess::startDetached(program, full_args);
-  if (launched) {
-    open_history().record_open(QStringLiteral("command:%1").arg(cmd.trimmed()), cmd.trimmed(),
-                               QStringLiteral("system-run"), paths);
-  }
-  return launched;
+  open_local(parent, targets, [command = cmd.trimmed()](const auto& paths) {
+    const QStringList parts = command.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    QStringList args = parts.mid(1);
+    for (const auto& p : paths) {
+      args << QString::fromStdString(p.string());
+    }
+    if (QProcess::startDetached(parts.front(), args)) {
+      open_history().record_open(QStringLiteral("command:%1").arg(command), command,
+                                 QStringLiteral("system-run"), paths);
+    }
+  });
 }
 
 std::vector<DesktopApp> default_apps_for_mime(const QString& mime_type)
@@ -505,12 +555,11 @@ std::vector<DesktopApp> associated_apps_for_paths(const std::vector<OpenTarget>&
   return intersect_apps(sets);
 }
 
-void add_default_open_actions(QMenu* menu, const std::vector<OpenTarget>& targets)
+void add_default_open_actions(QMenu* menu, QWidget* parent, const std::vector<OpenTarget>& targets)
 {
   if (menu == nullptr || targets.empty()) {
     return;
   }
-  const auto paths = paths_of(targets);
   const auto defaults = default_apps_for_paths(targets);
   if (defaults.empty()) {
     auto* none = menu->addAction(QStringLiteral("No applications available"));
@@ -524,18 +573,18 @@ void add_default_open_actions(QMenu* menu, const std::vector<OpenTarget>& target
       act->setIcon(QIcon::fromTheme(app.icon));
     }
     const DesktopApp captured = app;
-    QObject::connect(act, &QAction::triggered, menu, [captured, paths] {
-      launch_desktop_app(captured, paths);
+    QObject::connect(act, &QAction::triggered, menu, [captured, parent, targets] {
+      open_local(parent, targets,
+                 [captured](const auto& paths) { launch_desktop_app(captured, paths); });
     });
   }
 }
 
-void populate_open_with_menu(QMenu* menu, const std::vector<OpenTarget>& targets)
+void populate_open_with_menu(QMenu* menu, QWidget* parent, const std::vector<OpenTarget>& targets)
 {
   if (menu == nullptr || targets.empty()) {
     return;
   }
-  const auto paths = paths_of(targets);
   // Defer MIME/desktop scanning until the submenu is opened so a right-click on
   // a huge selection stays responsive (defaults still built on first show).
   // Note: do not use Qt::UniqueConnection with a lambda — Qt does not support
@@ -544,7 +593,7 @@ void populate_open_with_menu(QMenu* menu, const std::vector<OpenTarget>& targets
   auto* placeholder = menu->addAction(QStringLiteral("…"));
   placeholder->setEnabled(false);
 
-  QObject::connect(menu, &QMenu::aboutToShow, menu, [menu, targets, paths] {
+  QObject::connect(menu, &QMenu::aboutToShow, menu, [menu, parent, targets] {
     if (menu->property("dirtoo_open_with_filled").toBool()) {
       return;
     }
@@ -575,8 +624,9 @@ void populate_open_with_menu(QMenu* menu, const std::vector<OpenTarget>& targets
         act->setIcon(QIcon::fromTheme(app.icon));
       }
       const DesktopApp captured = app;
-      QObject::connect(act, &QAction::triggered, menu, [captured, paths] {
-        launch_desktop_app(captured, paths);
+      QObject::connect(act, &QAction::triggered, menu, [captured, parent, targets] {
+        open_local(parent, targets,
+                   [captured](const auto& paths) { launch_desktop_app(captured, paths); });
       });
     }
 
@@ -584,8 +634,8 @@ void populate_open_with_menu(QMenu* menu, const std::vector<OpenTarget>& targets
       menu->addSeparator();
     }
     QAction* other = menu->addAction(QStringLiteral("Other Application…"));
-    QObject::connect(other, &QAction::triggered, menu, [menu, paths] {
-      open_with_command_dialog(menu->parentWidget(), paths);
+    QObject::connect(other, &QAction::triggered, menu, [parent, targets] {
+      open_with_command_dialog(parent, targets);
     });
   });
 }

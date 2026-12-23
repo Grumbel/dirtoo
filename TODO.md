@@ -188,6 +188,7 @@ window. Rule: GUI code touches the filesystem only through `run_io()`
 | tag:// / set:// views stat every member | **Fixed** — I/O pool + generation guard |
 | Sidebar `weakly_canonical` per navigation; Node* held across async fetch | **Fixed** — lexical; node resolved by fetch generation |
 | QuickFilter `equivalent()` per set member | **Fixed** — removed (lexical forms only) |
+| Open With on archive members passed Location URLs to external apps | **Fixed** — `with_local_paths()` extracts on the I/O pool first |
 | Archive member activation extract; `ArchiveManager::open` archive stat | **Fixed** — worker; manager posts back via qApp + QPointer |
 | UDisks2 enumeration (sync system-bus calls per device) | **Fixed** — I/O pool; Mount/Unmount/Eject without introspection |
 | Checksum dialog large-file count; group-header `is_directory` | **Fixed** |

@@ -5,8 +5,11 @@
 
 #include "dirtoo/archive/archive_index.hpp"
 
+#include <QDebug>
 #include <QStandardPaths>
 #include <QString>
+
+#include <stdlib.h> // mkdtemp
 
 #include <algorithm>
 #include <chrono>
@@ -105,6 +108,50 @@ ensure_archive_member_extracted(const std::filesystem::path& archive_file,
     return *extracted;
   }
   return std::nullopt;
+}
+
+std::optional<std::filesystem::path>
+ensure_archive_directory_extracted(const std::filesystem::path& cache_root,
+                                   const std::filesystem::path& archive_file,
+                                   const std::filesystem::path& member)
+{
+  std::error_code ec;
+  const auto mtime = std::filesystem::last_write_time(archive_file, ec);
+  if (ec) {
+    return std::nullopt;
+  }
+  const auto size = std::filesystem::file_size(archive_file, ec);
+  if (ec) {
+    return std::nullopt;
+  }
+  auto dest = archive_member_dest_dir(cache_root, archive_file);
+  dest += "-full-" + std::to_string(mtime.time_since_epoch().count()) + "-" + std::to_string(size);
+
+  if (!std::filesystem::is_directory(dest, ec)) {
+    std::filesystem::create_directories(cache_root, ec);
+    // Unpack privately and rename, so nobody sees a half-extracted tree.
+    std::string tmp = dest.string() + ".tmp-XXXXXX";
+    if (::mkdtemp(tmp.data()) == nullptr) {
+      return std::nullopt;
+    }
+    if (const auto ok = archive::extract_archive_libarchive(archive_file, tmp); !ok) {
+      qWarning().noquote() << "Could not extract" << QString::fromStdString(archive_file.string())
+                           << QString::fromStdString(ok.error());
+      std::filesystem::remove_all(tmp, ec);
+      return std::nullopt;
+    }
+    std::filesystem::rename(tmp, dest, ec);
+    if (ec) {
+      // Usually a concurrent extraction finished first; checked below.
+      std::filesystem::remove_all(tmp, ec);
+    }
+  }
+
+  auto result = dest / member;
+  if (!std::filesystem::is_directory(result, ec)) {
+    return std::nullopt;
+  }
+  return result;
 }
 
 ArchiveCachePruneStats prune_archive_member_cache(const std::filesystem::path& cache_root,

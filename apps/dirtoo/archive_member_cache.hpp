@@ -26,6 +26,14 @@ ensure_archive_member_extracted(const std::filesystem::path& archive_file,
                                 const std::filesystem::path& member,
                                 const std::filesystem::path& dest_dir);
 
+/// Return the extracted copy of directory @p member including its contents.
+/// Unpacks the whole archive once into its own tree under @p cache_root, keyed
+/// by the archive's path, mtime and size. Empty optional on failure.
+[[nodiscard]] std::optional<std::filesystem::path>
+ensure_archive_directory_extracted(const std::filesystem::path& cache_root,
+                                   const std::filesystem::path& archive_file,
+                                   const std::filesystem::path& member);
+
 struct ArchiveCachePruneOptions {
   /// Delete top-level extract trees older than this (mtime of the tree root).
   /// Default 7 days. 0 disables age-based pruning.

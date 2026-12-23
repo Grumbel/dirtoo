@@ -118,10 +118,10 @@ void exec_item_context_menu(QWidget* parent, const QPoint& global_pos,
   }
 
   const auto open_targets = open_targets_from(selected);
-  add_default_open_actions(&menu, open_targets);
+  add_default_open_actions(&menu, parent, open_targets);
   {
     auto* open_with = menu.addMenu(theme_icon("system-run"), QStringLiteral("Open with…"));
-    populate_open_with_menu(open_with, open_targets);
+    populate_open_with_menu(open_with, parent, open_targets);
   }
   menu.addSeparator();
 

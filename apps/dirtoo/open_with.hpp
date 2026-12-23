@@ -9,8 +9,10 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <expected>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <vector>
 
 class QMenu;
@@ -29,12 +31,23 @@ struct DesktopApp {
 struct OpenTarget {
   std::filesystem::path path;
   bool is_directory = false;
+  /// Set for archive members: path is then no real file and must not be passed
+  /// to other programs; resolve it with with_local_paths().
+  std::optional<fs::Location> archive_member = std::nullopt;
 };
 
 [[nodiscard]] std::vector<OpenTarget> open_targets_from(const std::vector<fs::FileInfo>& files);
 /// For paths of unknown type (e.g. history entries): treated as files.
 [[nodiscard]] std::vector<OpenTarget>
 open_targets_from(const std::vector<std::filesystem::path>& paths);
+
+/// Resolve targets to paths other programs can open and pass them to done.
+/// Archive members are first extracted to the cache on the I/O pool (done is
+/// dropped if context dies); without any, done is called immediately.
+/// If any member can't be extracted, done receives an error message instead.
+void with_local_paths(
+    QObject* context, const std::vector<OpenTarget>& targets,
+    std::function<void(std::expected<std::vector<std::filesystem::path>, QString>)> done);
 
 /// Launch the preferred or system default application on the I/O pool.
 /// If context survives, done receives an empty string on success or the launch error.
@@ -44,8 +57,8 @@ void open_default(QObject* context, const std::filesystem::path& path,
 /// Open directory in a terminal emulator (xdg heuristics).
 bool open_in_terminal(const std::filesystem::path& directory);
 
-/// Prompt for a command and run it with the given paths as arguments.
-bool open_with_command_dialog(QWidget* parent, const std::vector<std::filesystem::path>& paths);
+/// Prompt for a command and run it with the given targets as arguments.
+void open_with_command_dialog(QWidget* parent, const std::vector<OpenTarget>& targets);
 
 /// Default applications for a MIME type ([Default Applications] in mimeapps.list).
 [[nodiscard]] std::vector<DesktopApp> default_apps_for_mime(const QString& mime_type);
@@ -65,9 +78,11 @@ default_apps_for_paths(const std::vector<OpenTarget>& targets);
 associated_apps_for_paths(const std::vector<OpenTarget>& targets);
 
 /// Add top-level "Open With <App>" actions for default handlers (Python ItemContextMenu).
-void add_default_open_actions(QMenu* menu, const std::vector<OpenTarget>& targets);
+/// @p parent must outlive the menu: it owns pending extractions and dialogs.
+void add_default_open_actions(QMenu* menu, QWidget* parent, const std::vector<OpenTarget>& targets);
 
 /// Populate an "Open with…" submenu (other apps + custom command).
-void populate_open_with_menu(QMenu* menu, const std::vector<OpenTarget>& targets);
+/// @p parent as for add_default_open_actions().
+void populate_open_with_menu(QMenu* menu, QWidget* parent, const std::vector<OpenTarget>& targets);
 
 } // namespace dirtoo::app

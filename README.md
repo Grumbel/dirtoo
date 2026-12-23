@@ -95,7 +95,9 @@ on the right. Press **F5** to refresh both panes.
 **Double-click a file or press Enter** to launch the desktop’s default
 application for its type. To override this for all files, set **Default open
 app** in **Preferences → Files**. For a one-time choice, right-click the file
-and use **Open with…**. Supported archives open inside dirtoo.
+and use **Open with…**. Supported archives open inside dirtoo. Files and
+folders inside an archive are handed to other applications as extracted
+temporary copies, so changes are not written back to the archive.
 
 **Places, bookmarks, and devices** sit in the sidebar. Bookmarks are grouped
 under their own heading. Toggle the current location from the location bar

@@ -160,7 +160,6 @@ private slots:
   void on_show_trash();
   void on_properties();
   void on_refresh();
-  void on_open_with();
   void on_open_terminal();
   void on_toggle_hidden(bool checked);
   void on_toggle_opened_state(bool checked);

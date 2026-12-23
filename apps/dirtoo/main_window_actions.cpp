@@ -26,7 +26,6 @@
 #include <filesystem>
 #include <set>
 #include "opened_files_store.hpp"
-#include "mime_util.hpp"
 
 namespace dirtoo::app {
 
@@ -471,31 +470,6 @@ void MainWindow::on_save_file_list()
     }
   }
   set_status(QStringLiteral("Saved %1 paths to %2").arg(rows).arg(path));
-}
-
-void MainWindow::on_open_with()
-{
-  const auto selected = selected_fileinfos();
-  if (selected.empty()) {
-    set_status(QStringLiteral("Nothing selected"));
-    return;
-  }
-  std::vector<std::filesystem::path> paths;
-  for (const auto& fi : selected) {
-    paths.push_back(fi.path());
-  }
-  // Prefer a listed default app when available; otherwise prompt for a command.
-  // MIME from name + listing type: content sniffing would block the GUI thread.
-  const auto& primary = selected.front();
-  const QString mime =
-      mime_for_entry(primary.path(), primary.is_directory() || primary.symlink_target_is_directory());
-  const auto apps = apps_for_mime(mime);
-  if (!apps.empty()) {
-    if (launch_desktop_app(apps.front(), paths)) {
-      return;
-    }
-  }
-  open_with_command_dialog(this, paths);
 }
 
 void MainWindow::on_open_terminal()
