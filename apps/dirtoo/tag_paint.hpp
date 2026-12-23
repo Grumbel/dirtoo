@@ -4,6 +4,7 @@
 #pragma once
 
 #include "hash_service.hpp"
+#include "dirtoo/fs/location.hpp"
 #include "dirtoo/tags/tag_store.hpp"
 
 #include <QColor>
@@ -59,7 +60,7 @@ inline std::string cache_key_for_path(const std::filesystem::path& path)
   // Archive members store path() as the Location URL (file://…//archive:…);
   // do not absolute()-normalize those keys or lookup will miss.
   const std::string path_str = path.string();
-  if (path_str.find("://") != std::string::npos || path_str.find("//archive") != std::string::npos) {
+  if (dirtoo::fs::is_location_string(path_str)) {
     return path_str;
   }
   std::error_code ec;

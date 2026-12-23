@@ -17,10 +17,10 @@ namespace dirtoo::app {
 [[nodiscard]] inline std::optional<fs::Location> location_from_drop_url(const QUrl& url)
 {
   // Prefer the string form so "//archive:entry" survives Qt path normalization.
-  const QString s = url.toString();
-  if (s.contains(QLatin1String("//archive")) || s.startsWith(QLatin1String("archive://"))) {
+  const std::string s = url.toString().toStdString();
+  if (fs::find_archive_payload(s) != std::string::npos || s.starts_with("archive://")) {
     try {
-      return fs::Location::from_url(s.toStdString());
+      return fs::Location::from_url(s);
     } catch (...) {
       // fall through
     }
@@ -28,7 +28,7 @@ namespace dirtoo::app {
   const QByteArray enc = url.toEncoded();
   if (!enc.isEmpty()) {
     const std::string es = enc.toStdString();
-    if (es.find("//archive") != std::string::npos || es.starts_with("archive://")) {
+    if (fs::find_archive_payload(es) != std::string::npos || es.starts_with("archive://")) {
       try {
         return fs::Location::from_url(es);
       } catch (...) {
@@ -36,15 +36,15 @@ namespace dirtoo::app {
     }
   }
   if (url.isLocalFile()) {
-    const QString local = url.toLocalFile();
+    const std::string local = url.toLocalFile().toStdString();
     // toLocalFile may leave "//archive:…" in the path for our custom URLs.
-    if (local.contains(QLatin1String("//archive"))) {
+    if (fs::find_archive_payload(local) != std::string::npos) {
       try {
-        return fs::Location::from_url(("file://" + local).toStdString());
+        return fs::Location::from_url("file://" + local);
       } catch (...) {
       }
     }
-    return fs::Location::from_path(std::filesystem::path{local.toStdString()});
+    return fs::Location::from_path(std::filesystem::path{local});
   }
   return std::nullopt;
 }

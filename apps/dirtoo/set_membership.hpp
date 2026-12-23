@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "dirtoo/fs/location.hpp"
 #include "dirtoo/sets/file_set_store.hpp"
 
 #include <algorithm>
@@ -27,7 +28,7 @@ inline void push_path_forms(std::unordered_set<std::string>& out, const std::fil
     return;
   }
   out.insert(raw);
-  if (raw.find("://") != std::string::npos || raw.find("//archive") != std::string::npos) {
+  if (dirtoo::fs::is_location_string(raw)) {
     return;
   }
   std::error_code ec;

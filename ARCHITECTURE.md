@@ -99,7 +99,7 @@ standalone mutation toolkit.
 
 | Type | Role |
 |------|------|
-| **`Location`** | Logical place: ordinary path, archive URL (`archive://…`), parent/join, human string, URL form. |
+| **`Location`** | Logical place: ordinary path, archive URL (`archive://…`), parent/join, human string, URL form. Use `is_location_string()` / `find_archive_payload()` to recognize URLs and the `//archive` marker; do not search for it by hand. |
 | **`FileInfo`** | One entry: path/location, basename, size, mtime, type flags (file/dir/symlink), ownership, etc. Factories: `from_path`, `from_location`, `from_directory_entry` (hot path), `synthetic` (archive members). |
 
 Listing a directory produces a vector of `FileInfo` without applying filter

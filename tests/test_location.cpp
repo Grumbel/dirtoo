@@ -287,3 +287,34 @@ TEST_CASE("archive payload marker is exact", "[location]")
   CHECK_FALSE(plain.is_archive());
   CHECK(plain.as_path() == "/data/archived/x");
 }
+
+TEST_CASE("archive payload detection is shared and exact", "[location]")
+{
+  using dirtoo::fs::Location;
+  using dirtoo::fs::find_archive_payload;
+  using dirtoo::fs::is_location_string;
+  constexpr auto npos = std::string_view::npos;
+
+  CHECK(find_archive_payload("/tmp/a.zip//archive") == 10);
+  CHECK(find_archive_payload("/tmp/a.zip//archive:x") == 10);
+  CHECK(find_archive_payload("/tmp/a.zip//archive?filter=x") == 10);
+  CHECK(find_archive_payload("file:///tmp/a.zip//archive:x") == 17);
+  CHECK(find_archive_payload("/tmp//archived/b.zip//archive") == 20);
+  CHECK(find_archive_payload("/tmp//archives/x") == npos);
+  CHECK(find_archive_payload("/tmp/archive/x") == npos);
+  CHECK(find_archive_payload("file:///archive/x") == npos);
+  CHECK(find_archive_payload("//archive/x") == npos);
+  CHECK(find_archive_payload("//") == npos);
+  CHECK(find_archive_payload("") == npos);
+
+  CHECK(is_location_string("file:///tmp/a"));
+  CHECK(is_location_string("archive:///tmp/a.zip!/x"));
+  CHECK(is_location_string("/tmp/a.zip//archive:x"));
+  CHECK_FALSE(is_location_string("/tmp//archives/x"));
+
+  // Typed plain paths keep a literal '%' and are not taken for archives.
+  CHECK(Location::from_human("/tmp//archives/a%20b").as_path() == "/tmp/archives/a%20b");
+  const auto top = Location::from_human("//archive/x");
+  CHECK(top.is_file());
+  CHECK(Location::from_human("/tmp/a.zip//archive?filter=x").is_archive());
+}

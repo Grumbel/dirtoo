@@ -121,10 +121,10 @@
           src = srcFor [ ./libs/dirtoo-filter ];
           dontStrip = true;
           nativeBuildInputs = with pkgs; [ cmake ninja pkg-config ];
-          buildInputs = [ pkgs.sqlite pkgs.openssl pkgs.libarchive dirtoo-hash dirtoo-tags ];
-          # Config.cmake find_dependency(dirtoo-hash/tags) needs these on the
+          buildInputs = [ pkgs.sqlite pkgs.openssl pkgs.libarchive dirtoo-fs dirtoo-hash dirtoo-tags ];
+          # Config.cmake find_dependency(dirtoo-fs/hash/tags) needs these on the
           # dependent's cmake prefix path (e.g. dirtoo-collection).
-          propagatedBuildInputs = [ dirtoo-hash dirtoo-tags pkgs.libarchive ];
+          propagatedBuildInputs = [ dirtoo-fs dirtoo-hash dirtoo-tags pkgs.libarchive ];
           postUnpack = ''sourceRoot+=/libs/dirtoo-filter'';
           cmakeFlags = [ versionFlag "-DDIRTOO_FILTER_BUILD_TOOLS=ON" ];
           meta.description = "dirtoo filter DSL, predicates, media meta cache + dt-filter";

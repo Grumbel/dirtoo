@@ -4,6 +4,7 @@
 include(CMakeFindDependencyMacro)
 find_dependency(SQLite3 REQUIRED)
 find_dependency(LibArchive REQUIRED)
+find_dependency(dirtoo-fs REQUIRED)
 find_dependency(dirtoo-hash REQUIRED)
 find_dependency(dirtoo-tags REQUIRED)
 

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -98,6 +99,17 @@ private:
   std::string filter_;
   std::string search_;
 };
+
+/// Offset of the "//archive" payload marker in a path or file: URL, or npos.
+/// Only the exact marker counts: it must follow a path and be followed by the
+/// end of the text, ':', '/' or '?'. "/a//archived" and "file:///archive/x"
+/// are plain paths.
+[[nodiscard]] std::size_t find_archive_payload(std::string_view text);
+
+/// True for text spelled as a Location (any "scheme://" or an archive payload)
+/// rather than a plain filesystem path. Such strings serve as database keys and
+/// must not be passed through std::filesystem::absolute() or normalized.
+[[nodiscard]] bool is_location_string(std::string_view text);
 
 /// Heuristic: common archive extensions (zip, tar, 7z, rar, …).
 [[nodiscard]] bool looks_like_archive(const std::filesystem::path& path);

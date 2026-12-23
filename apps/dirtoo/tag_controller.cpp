@@ -7,6 +7,7 @@
 #include "app_settings.hpp"
 #include "hash_service.hpp"
 
+#include "dirtoo/fs/location.hpp"
 #include "dirtoo/tags/tag_store.hpp"
 
 #include <QDialog>
@@ -71,7 +72,7 @@ QStringList known_tag_names()
 std::string path_key_for(const dirtoo::fs::FileInfo& fi)
 {
   const std::string path_str = fi.path().string();
-  if (path_str.find("://") != std::string::npos || path_str.find("//archive") != std::string::npos) {
+  if (dirtoo::fs::is_location_string(path_str)) {
     return path_str;
   }
   if (fi.location().is_archive()) {

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "dirtoo/fs/location.hpp"
 #include "dirtoo/sets/file_set_store.hpp"
 
 #include <QColor>
@@ -25,7 +26,7 @@ namespace set_paint_detail {
 inline std::string path_key(const std::filesystem::path& path)
 {
   const std::string path_str = path.string();
-  if (path_str.find("://") != std::string::npos || path_str.find("//archive") != std::string::npos) {
+  if (dirtoo::fs::is_location_string(path_str)) {
     return path_str;
   }
   std::error_code ec;

@@ -212,6 +212,32 @@ std::string append_query(std::string url, const std::string& filter, const std::
 
 } // namespace
 
+std::size_t find_archive_payload(std::string_view text)
+{
+  constexpr std::string_view kMarker = "//archive";
+  constexpr std::string_view kFileScheme = "file://";
+  // Skip the scheme and leading slashes: the marker needs a path before it.
+  const std::size_t start =
+      text.find_first_not_of('/', text.starts_with(kFileScheme) ? kFileScheme.size() : 0);
+  if (start == std::string_view::npos) {
+    return std::string_view::npos;
+  }
+  for (std::size_t pos = text.find(kMarker, start); pos != std::string_view::npos;
+       pos = text.find(kMarker, pos + 1)) {
+    const std::string_view tail = text.substr(pos + kMarker.size());
+    if (tail.empty() || tail.front() == ':' || tail.front() == '/' || tail.front() == '?') {
+      return pos;
+    }
+  }
+  return std::string_view::npos;
+}
+
+bool is_location_string(std::string_view text)
+{
+  return text.find("://") != std::string_view::npos
+         || find_archive_payload(text) != std::string_view::npos;
+}
+
 bool looks_like_archive(const std::filesystem::path& path)
 {
   auto ext = path.extension().string();
@@ -324,18 +350,7 @@ Location Location::from_url(std::string_view url)
     // Python-style archive payload: "<abspath>//archive[:entry]". Only that
     // exact marker counts; any other "//" is just a redundant slash in the
     // path ("file:///tmp/a//b" is /tmp/a/b, not /tmp/a plus a payload).
-    std::size_t payload_sep = std::string::npos;
-    for (std::size_t pos = rest.find("//"); pos != std::string::npos;
-         pos = rest.find("//", pos + 1)) {
-      constexpr std::string_view kKind = "archive";
-      const std::string_view tail = std::string_view{rest}.substr(pos + 2);
-      if (tail.starts_with(kKind)
-          && (tail.size() == kKind.size() || tail[kKind.size()] == ':'
-              || tail[kKind.size()] == '/')) {
-        payload_sep = pos;
-        break;
-      }
-    }
+    const std::size_t payload_sep = find_archive_payload(rest);
     if (payload_sep != std::string::npos) {
       const std::string abspath = percent_decode(rest.substr(0, payload_sep));
       std::string payload = rest.substr(payload_sep + 2);
@@ -382,7 +397,7 @@ Location Location::from_human(std::string_view input)
     return from_url(text);
   }
   // Bare path that embeds Python-style //archive payload (typed without scheme).
-  if (text.find("//archive") != std::string_view::npos) {
+  if (find_archive_payload(text) != std::string_view::npos) {
     return from_url(std::string("file://") + std::string{text});
   }
   // Bare path may still carry ?filter=&search= (typed in the location bar).

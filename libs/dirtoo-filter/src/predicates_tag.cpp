@@ -5,6 +5,7 @@
 
 #include "dirtoo/filter/predicates.hpp"
 
+#include "dirtoo/fs/location.hpp"
 #include "dirtoo/hash/checksum_store.hpp"
 #include "dirtoo/hash/file_stamp.hpp"
 #include "dirtoo/tags/tag_store.hpp"
@@ -44,8 +45,7 @@ struct TagLookup {
   {
     const std::string path_str = item.path.string();
     // Archive members use Location URL as path; keep key stable.
-    if (path_str.find("://") != std::string::npos
-        || path_str.find("//archive") != std::string::npos) {
+    if (dirtoo::fs::is_location_string(path_str)) {
       return path_str;
     }
     std::error_code ec;
