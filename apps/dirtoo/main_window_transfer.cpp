@@ -293,8 +293,8 @@ void MainWindow::begin_transfer_from_urls(const QList<QUrl>& urls, Qt::DropActio
             plan.sources.push_back(m.extracted_candidate);
             continue;
           }
-          const auto dest = archive_member_dest_dir(cache_root, m.archive_file);
-          if (auto extracted = ensure_archive_member_extracted(m.archive_file, m.member, dest)) {
+          if (auto extracted =
+                  ensure_archive_member_extracted(cache_root, m.archive_file, m.member)) {
             plan.sources.push_back(*extracted);
           }
         }

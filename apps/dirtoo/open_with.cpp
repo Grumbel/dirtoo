@@ -351,8 +351,7 @@ LocalPaths extract_targets(const std::vector<OpenTarget>& targets)
     auto extracted =
         t.is_directory
             ? ensure_archive_directory_extracted(cache_root, archive_file, member)
-            : ensure_archive_member_extracted(archive_file, member,
-                                              archive_member_dest_dir(cache_root, archive_file));
+            : ensure_archive_member_extracted(cache_root, archive_file, member);
     if (!extracted) {
       return std::unexpected(QStringLiteral("Could not extract %1 from the archive.")
                                  .arg(QString::fromStdString(member.string())));

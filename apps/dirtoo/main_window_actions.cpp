@@ -102,13 +102,12 @@ void MainWindow::activate_file(const fs::FileInfo& fi, const fs::Location& direc
                             : directory.entry_path() / fi.basename();
     const auto archive_file = directory.as_path();
     const auto cache_root = archive_member_cache_root("dirtoo-open");
-    const auto dest = archive_member_dest_dir(cache_root, archive_file);
     // Reads the archive (possibly on a slow drive) — extract off the GUI thread.
     set_status(QStringLiteral("Extracting %1…").arg(name));
     run_io(
         this,
-        [archive_file, member, dest] {
-          return ensure_archive_member_extracted(archive_file, member, dest);
+        [cache_root, archive_file, member] {
+          return ensure_archive_member_extracted(cache_root, archive_file, member);
         },
         [this, name, on_opened](std::optional<std::filesystem::path> extracted) {
           if (!extracted) {

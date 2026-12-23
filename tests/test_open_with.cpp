@@ -9,6 +9,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
+#include <filesystem>
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -168,4 +171,14 @@ TEST_CASE("Opening a file launches the configured MIME handler", "[default-open]
   CHECK(read((*paths)[1] / "sub/c.txt") == "gamma");
   CHECK((*paths)[2] == path.toStdString());
   CHECK_FALSE(resolve({member("missing.txt", false)}).has_value());
+
+  // Replacing the archive must not serve the previously extracted copies.
+  write_tar(tar, {{"dir/a b.txt", "new contents"}});
+  // A coarse filesystem clock could repeat the mtime; tar padding hides the size.
+  std::filesystem::last_write_time(
+      tar, std::filesystem::last_write_time(tar) + std::chrono::seconds(2));
+  const auto replaced = resolve({member("dir/a b.txt", false), member("dir", true)});
+  REQUIRE(replaced.has_value());
+  CHECK(read((*replaced)[0]) == "new contents");
+  CHECK(read((*replaced)[1] / "a b.txt") == "new contents");
 }

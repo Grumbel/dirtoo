@@ -76,6 +76,26 @@ std::vector<TreeInfo> list_extract_trees(const std::filesystem::path& cache_root
   return trees;
 }
 
+/// Extract tree for the current version of @p archive_file: path hash, @p kind,
+/// mtime and size. Empty optional if the archive cannot be stat'ed.
+std::optional<std::filesystem::path> extract_tree(const std::filesystem::path& cache_root,
+                                                  const std::filesystem::path& archive_file,
+                                                  const std::string& kind)
+{
+  std::error_code ec;
+  const auto mtime = std::filesystem::last_write_time(archive_file, ec);
+  if (ec) {
+    return std::nullopt;
+  }
+  const auto size = std::filesystem::file_size(archive_file, ec);
+  if (ec) {
+    return std::nullopt;
+  }
+  return cache_root
+         / (std::to_string(std::hash<std::string>{}(archive_file.string())) + kind + "-"
+            + std::to_string(mtime.time_since_epoch().count()) + "-" + std::to_string(size));
+}
+
 } // namespace
 
 std::filesystem::path archive_member_cache_root(std::string_view subdir)
@@ -87,23 +107,21 @@ std::filesystem::path archive_member_cache_root(std::string_view subdir)
   return std::filesystem::path{base.toStdString()};
 }
 
-std::filesystem::path archive_member_dest_dir(const std::filesystem::path& cache_root,
-                                              const std::filesystem::path& archive_file)
-{
-  return cache_root / std::to_string(std::hash<std::string>{}(archive_file.string()));
-}
-
 std::optional<std::filesystem::path>
-ensure_archive_member_extracted(const std::filesystem::path& archive_file,
-                                const std::filesystem::path& member,
-                                const std::filesystem::path& dest_dir)
+ensure_archive_member_extracted(const std::filesystem::path& cache_root,
+                                const std::filesystem::path& archive_file,
+                                const std::filesystem::path& member)
 {
-  const auto cached = dest_dir / member;
+  const auto dest = extract_tree(cache_root, archive_file, "");
+  if (!dest) {
+    return std::nullopt;
+  }
+  const auto cached = *dest / member;
   std::error_code ec;
   if (std::filesystem::is_regular_file(cached, ec) && !ec) {
     return cached;
   }
-  auto extracted = archive::extract_member(archive_file, member, dest_dir);
+  auto extracted = archive::extract_member(archive_file, member, *dest);
   if (extracted) {
     return *extracted;
   }
@@ -116,16 +134,11 @@ ensure_archive_directory_extracted(const std::filesystem::path& cache_root,
                                    const std::filesystem::path& member)
 {
   std::error_code ec;
-  const auto mtime = std::filesystem::last_write_time(archive_file, ec);
-  if (ec) {
+  const auto tree = extract_tree(cache_root, archive_file, "-full");
+  if (!tree) {
     return std::nullopt;
   }
-  const auto size = std::filesystem::file_size(archive_file, ec);
-  if (ec) {
-    return std::nullopt;
-  }
-  auto dest = archive_member_dest_dir(cache_root, archive_file);
-  dest += "-full-" + std::to_string(mtime.time_since_epoch().count()) + "-" + std::to_string(size);
+  const auto& dest = *tree;
 
   if (!std::filesystem::is_directory(dest, ec)) {
     std::filesystem::create_directories(cache_root, ec);

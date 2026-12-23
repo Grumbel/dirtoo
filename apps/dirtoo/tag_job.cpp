@@ -82,8 +82,7 @@ public slots:
             continue;
           }
           const auto archive_file = fi.location().as_path();
-          const auto dest_dir = archive_member_dest_dir(cache_root, archive_file);
-          auto extracted = ensure_archive_member_extracted(archive_file, member, dest_dir);
+          auto extracted = ensure_archive_member_extracted(cache_root, archive_file, member);
           if (!extracted) {
             ++skipped;
             problems << QStringLiteral("%1: archive extract failed").arg(display);

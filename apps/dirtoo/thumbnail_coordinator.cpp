@@ -226,15 +226,11 @@ void ThumbnailCoordinator::request_rows(const std::vector<fs::FileInfo>& visible
           this,
           [archive_file, member, extracted]() -> std::optional<std::filesystem::path> {
             const auto cache_root = archive_member_cache_root("dirtoo-archive-thumbs");
-            const auto dest_dir = archive_member_dest_dir(cache_root, archive_file);
             std::error_code ec;
-            if (!member.empty() && std::filesystem::is_regular_file(dest_dir / member, ec)) {
-              return dest_dir / member;
-            }
             if (extracted && std::filesystem::exists(*extracted / member, ec)) {
               return *extracted / member;
             }
-            return ensure_archive_member_extracted(archive_file, member, dest_dir);
+            return ensure_archive_member_extracted(cache_root, archive_file, member);
           },
           [this, key = model_key, mime, model_guard](std::optional<std::filesystem::path> path) {
             if (!path) {
@@ -335,6 +331,7 @@ int ThumbnailCoordinator::force_regenerate(const std::vector<fs::FileInfo>& targ
   std::vector<fs::Location> locs;
   QStringList mimes;
   QStringList dir_paths;
+  int archive_members = 0;
   locs.reserve(targets.size());
   mimes.reserve(static_cast<int>(targets.size()));
 
@@ -377,23 +374,15 @@ int ThumbnailCoordinator::force_regenerate(const std::vector<fs::FileInfo>& targ
       const auto archive_file = fi.location().as_path();
       const auto member = fi.location().entry_path();
       const auto cache_root = archive_member_cache_root("dirtoo-archive-thumbs");
-      const auto dest_dir = archive_member_dest_dir(cache_root, archive_file);
-      std::error_code ec;
-      const auto cached = dest_dir / member;
-      if (!member.empty() && std::filesystem::is_regular_file(cached, ec) && !ec) {
-        const auto real_loc = fs::Location::from_path(cached);
-        (void)thumbnail::Thumbnailer::remove_cache_for(real_loc);
-        thumb_alias_.insert(QString::fromStdString(cached.string()), path);
-        locs.push_back(real_loc);
-        mimes.push_back(mime);
-      } else if (!member.empty()) {
+      if (!member.empty()) {
+        ++archive_members;
         const QString key = path;
         const QString mime_copy = mime;
         QPointer<FileListModel> model_guard(model);
         run_io(
             this,
-            [archive_file, member, dest_dir] {
-              return ensure_archive_member_extracted(archive_file, member, dest_dir);
+            [cache_root, archive_file, member] {
+              return ensure_archive_member_extracted(cache_root, archive_file, member);
             },
             [this, key, mime_copy, model_guard](std::optional<std::filesystem::path> extracted) {
               if (!extracted) {
@@ -427,7 +416,7 @@ int ThumbnailCoordinator::force_regenerate(const std::vector<fs::FileInfo>& targ
                                 Q_ARG(QStringList, dir_paths));
     }
   }
-  return static_cast<int>(locs.size()) + dir_paths.size();
+  return static_cast<int>(locs.size()) + archive_members + dir_paths.size();
 }
 
 

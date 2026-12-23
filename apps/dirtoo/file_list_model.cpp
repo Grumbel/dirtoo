@@ -783,9 +783,8 @@ QMimeData* FileListModel::mimeData(const QModelIndexList& indexes) const
         if (!fi->location().entry_path().empty()) {
           const auto archive_file = fi->location().as_path();
           const auto member = fi->location().entry_path();
-          const auto dest_dir = archive_member_dest_dir(drop_cache, archive_file);
           if (auto extracted =
-                  ensure_archive_member_extracted(archive_file, member, dest_dir)) {
+                  ensure_archive_member_extracted(drop_cache, archive_file, member)) {
             urls.push_back(
                 QUrl::fromLocalFile(QString::fromStdString(extracted->string())));
             continue;
